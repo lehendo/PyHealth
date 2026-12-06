@@ -97,6 +97,22 @@ def method_parameters(method: MethodSpec, method_class, alpha, seed) -> Dict[str
     return params
 
 
+def _method_options(method: MethodSpec, method_class) -> Dict[str, Any]:
+    """Adapter options, with the tuning grid checked against the constructor."""
+    options = {"calibration_kwargs": {}, **dict(method.options)}
+    if method.tune:
+        unknown = set(method.tune) - accepted_parameters(method_class)
+        fixed = set(method.tune) & (set(method.params) | {"alpha", "random_state"})
+        if unknown or fixed:
+            raise ValueError(
+                f"method {method.name!r}: cannot tune "
+                f"{sorted(unknown | fixed)} (not a {method_class.__name__} parameter, "
+                "already fixed in params, or set by the suite)"
+            )
+        options["tune"] = {name: list(values) for name, values in method.tune.items()}
+    return options
+
+
 def _methods_for(entry: DatasetEntry, suite: SuiteSpec) -> Sequence[MethodSpec]:
     if entry.methods is None:
         return suite.methods
@@ -189,7 +205,7 @@ def expand(
                                 "method": {
                                     "class": method_class,
                                     "params": method_parameters(method, method_class, alpha, method_seed),
-                                    "options": {"calibration_kwargs": {}, **dict(method.options)},
+                                    "options": _method_options(method, method_class),
                                 },
                                 "metrics": list(suite.metrics),
                                 "protocol": {

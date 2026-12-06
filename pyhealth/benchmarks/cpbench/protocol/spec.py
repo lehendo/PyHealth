@@ -54,6 +54,7 @@ class MethodSpec:
     cls: str
     params: Mapping[str, Any] = field(default_factory=dict)
     options: Mapping[str, Any] = field(default_factory=dict)
+    tune: Mapping[str, Any] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -137,15 +138,18 @@ def _model(raw: Mapping) -> ModelSpec:
 
 
 def _method(raw: Mapping) -> MethodSpec:
-    _only(raw, {"name", "class", "params", "options"}, {"name", "class"}, "method")
+    _only(raw, {"name", "class", "params", "options", "tune"}, {"name", "class"}, "method")
     options = raw.get("options") or {}
     if not isinstance(options, Mapping):
         raise ValueError(f"method {raw['name']!r}: options must be a mapping")
+    if "tune" in options:
+        raise ValueError(f"method {raw['name']!r}: give tune beside options, not inside them")
     return MethodSpec(
         name=str(raw["name"]),
         cls=_dotted(raw["class"], f"method {raw['name']!r}"),
         params=dict(raw.get("params") or {}),
         options=dict(options),
+        tune=_tune(raw.get("tune"), f"method {raw['name']!r}"),
     )
 
 
@@ -249,6 +253,17 @@ def parse_suite(document: Mapping) -> SuiteSpec:
         description=str(document.get("description", "")),
         redraws=redraws,
     )
+
+
+def _tune(raw, where) -> Mapping[str, Any]:
+    if raw is None:
+        return {}
+    if not isinstance(raw, Mapping) or not raw:
+        raise ValueError(f"{where}: tune must map parameter names to lists of values")
+    for name, values in raw.items():
+        if not isinstance(values, list) or not values:
+            raise ValueError(f"{where}: tune[{name!r}] must be a nonempty list, got {values!r}")
+    return {str(name): list(values) for name, values in raw.items()}
 
 
 def _redraws(raw) -> Optional[RedrawSpec]:

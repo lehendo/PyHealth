@@ -12,6 +12,7 @@ from pyhealth.benchmarks import Benchmark, Evaluation, Result
 from pyhealth.utils import preserve_rng_state
 
 from . import adapters
+from .shared.tuning import run_tuned
 
 
 class CPBench(Benchmark):
@@ -74,8 +75,14 @@ class CPBench(Benchmark):
 
         for evaluation in evaluations:
             try:
-                with _seeded(evaluation.params["protocol"].get("seed", 0)):
-                    result = adapters.run(evaluation, cache_dir)
+                seed = evaluation.params["protocol"].get("seed", 0)
+
+                def run_seeded(item, directory):
+                    # Every adapter call, tuning candidates included, starts from the seed.
+                    with _seeded(seed):
+                        return adapters.run(item, directory)
+
+                result = run_tuned(evaluation, cache_dir, run_seeded)
 
                 results[evaluation] = result
 
@@ -144,9 +151,12 @@ def _component(value, name, extra_keys=()):
 
 def _validate_protocol(
     *, split, seed=0, batch_size=32, device="cpu", order="dataset", feedback="none",
-    redraw=None,
+    redraw=None, tuning=False,
 ):
     _component(split, "protocol.split")
+
+    if not isinstance(tuning, bool):
+        raise ValueError("protocol.tuning must be a boolean")
 
     if redraw is not None:
         required = {"index", "calibration_fraction"}

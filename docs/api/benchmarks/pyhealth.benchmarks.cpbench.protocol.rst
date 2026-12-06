@@ -87,6 +87,28 @@ results. For confidence intervals on one run's coverage, resample whole patients
 
 .. autofunction:: pyhealth.benchmarks.cpbench.protocol.validity.patient_bootstrap_interval
 
+Tuning method parameters
+------------------------
+
+A method may list candidate values for its constructor parameters:
+
+.. code-block:: yaml
+
+    split: {ratios: [0.6, 0.1, 0.3]}      # training, tune, held-out pool
+    redraws: {count: 20}
+    methods:
+      - name: raps
+        class: pyhealth.calib.predictionset.BaseConformal
+        params: {score_type: raps}
+        tune: {raps_lambda: [0.001, 0.01, 0.1, 1.0], raps_kreg: [1, 2, 5]}
+
+Each candidate is calibrated on one half of the tune (validation) part and scored on the
+other half by the method's own adapter. The smallest mean set size wins, and the method
+then runs as usual with those values, which the run records as ``tuned_params``. The
+calibration and test parts are not used to choose. The split needs a validation part.
+
+.. autofunction:: pyhealth.benchmarks.cpbench.shared.tuning.run_tuned
+
 Generic method wiring
 ---------------------
 
