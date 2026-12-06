@@ -228,7 +228,7 @@ class TestCoverageThroughTheClasses(unittest.TestCase):
     def test_marginal_coverage_matches_the_exact_split_conformal_value(self):
         n, m, alpha, trials = 100, 300, 0.1, 250
         expected = np.ceil((n + 1) * (1 - alpha)) / (n + 1)
-        for score_type in ("threshold", "aps"):
+        for score_type in ("threshold", "aps", "raps"):
             with self.subTest(score_type=score_type):
                 covered = []
                 for trial in range(trials):
