@@ -11,6 +11,11 @@ from .collection import collect_predictions
 
 CLASSIFICATION_MODES = ("multiclass", "binary")
 
+# A requested output named ``batch:<key>`` is copied from the data batch
+# instead of the model. Group ids and other per-sample attributes use it,
+# so cached runs, which never reload the dataset, can still serve them.
+BATCH_PREFIX = "batch:"
+
 
 def require_classification_model(model):
     """Return the model mode, requiring a multiclass or binary classifier.
@@ -131,7 +136,9 @@ def validate_multiclass_predictions(predictions, class_count) -> None:
 # --- Prediction ---
 
 
-def predict_classification_sets(predictor, model, dataset, batch_size):
+def predict_classification_sets(
+    predictor, model, dataset, batch_size, extra_keys=()
+):
     """Collect classification sets through the format-independent collector.
 
     Examples:
@@ -152,12 +159,13 @@ def predict_classification_sets(predictor, model, dataset, batch_size):
             model.feature_keys,
             model.label_keys[0],
             binary=getattr(model, "mode", None) == "binary",
+            extra_keys=extra_keys,
         ),
     )
 
 
 def predict_classification_set_batch(
-    predictor, batch, feature_keys, label_key, binary=False
+    predictor, batch, feature_keys, label_key, binary=False, extra_keys=()
 ):
     """Call a PyTorch set predictor with features only, returning NumPy views.
 
@@ -168,6 +176,10 @@ def predict_classification_set_batch(
     With ``binary=True`` the result is expressed over the two class columns,
     [1 - p, p], and the labels become integer 0/1, matching the prediction sets.
 
+    ``extra_keys`` names data fields, such as a demographic group, that the
+    predictor needs besides the model's features. They are passed to the
+    predictor and returned under ``batch:<key>`` so callers can keep them.
+
     Examples:
         >>> predictor = lambda x: {"y_prob": x, "y_predset": x > 0.5}
         >>> batch = {"x": torch.tensor([[0.8, 0.2]]), "label": torch.tensor([0])}
@@ -177,7 +189,7 @@ def predict_classification_set_batch(
         >>> predictions["y_true"].tolist()
         [0]
     """
-    features = {key: batch[key] for key in feature_keys}
+    features = {key: batch[key] for key in (*feature_keys, *extra_keys)}
 
     with torch.no_grad():
         output = predictor(**features)
@@ -193,11 +205,18 @@ def predict_classification_set_batch(
         y_true = encode_binary_labels(y_true)
         y_prob = binary_to_two_columns(y_prob)
 
-    return {
+    predictions = {
         "y_true": y_true,
         "y_prob": y_prob,
         "y_predset": output["y_predset"].detach().cpu().numpy(),
     }
+    for key in extra_keys:
+        values = batch[key]
+        if isinstance(values, torch.Tensor):
+            values = values.detach().cpu().numpy()
+        predictions[BATCH_PREFIX + key] = np.asarray(values)
+
+    return predictions
 
 
 # --- Scoring ---
