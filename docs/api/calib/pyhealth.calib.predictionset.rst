@@ -20,10 +20,12 @@ nonconformity/conformity score used for calibration and set construction:
 adapts the prediction set size to the model's per-input confidence,
 ``"raps"`` (Regularized Adaptive Prediction Sets, Angelopoulos et al. 2021),
 which adds a penalty for low-ranked classes and takes hyperparameters
-``raps_lambda`` (default 0.1) and ``raps_kreg`` (default 1), or
+``raps_lambda`` (default 0.1) and ``raps_kreg`` (default 1),
 ``"saps"`` (Sorted Adaptive Prediction Sets, Huang et al. 2024), which keeps
 only the maximum probability and the label ranking and takes the ranking
-weight ``saps_lambda`` (default 0.1). See
+weight ``saps_lambda`` (default 0.1), or
+``"margin"`` (Papadopoulos, Vovk, and Gammerman 2007), the margin by which the
+strongest competing class beats a class, which is deterministic. See
 :mod:`pyhealth.calib.predictionset.scores` for the exact score formulas.
 ``SCRIB`` and ``FavMac`` are not included since their calibration
 procedures aren't a score-then-quantile pattern.

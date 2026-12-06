@@ -163,6 +163,12 @@ class BaseConformal(SetPredictor):
               and ``raps_kreg`` (default 1). See
               :mod:`pyhealth.calib.predictionset.scores` for the exact
               formula.
+            - "margin": Papadopoulos, Vovk, and Gammerman (2007) "natural"
+              nonconformity measure for neural-network classifiers: the
+              margin by which the strongest competing class beats class k,
+              ``max_{j != k} p(j) - p(k)``. Deterministic. See
+              :mod:`pyhealth.calib.predictionset.scores` for the exact
+              formula.
             - "saps": Sorted Adaptive Prediction Sets (Huang et al. 2024).
               Keeps only the maximum predicted probability and the label
               ranking, with ranking weight ``saps_lambda`` (default 0.1).
