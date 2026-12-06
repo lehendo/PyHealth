@@ -12,17 +12,12 @@ import numpy as np
 import torch
 from torch.utils.data import Dataset
 
-from .classification import encode_binary_labels
+from .classification import BATCH_PREFIX, encode_binary_labels
 from .collection import _row_count, collect_predictions
 
 _ROW = "__cpbench_row__"
 _ROLE = "__cpbench_role__"
 _SAMPLE_HASH = "__cpbench_sample_hash__"
-
-# A requested output named ``batch:<key>`` is copied from the data batch
-# instead of the model. Group ids and other per-sample attributes use it,
-# so cached runs, which never reload the dataset, can still serve them.
-BATCH_PREFIX = "batch:"
 
 # --- Artifact files ---
 

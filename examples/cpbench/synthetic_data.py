@@ -35,7 +35,11 @@ class SyntheticDataset:
     mode is this constructor's argument, not a general CPBench dataset setting.
     seed controls feature noise, independently of the split and evaluation seeds.
     groups=N adds a text ``group`` field (g0, g1, ...) that is not a model
-    feature, standing in for demographic or site attributes.
+    feature, standing in for demographic or site attributes. hard_group=g makes
+    group g's observed labels independent of the features, a subgroup the model
+    cannot predict, which marginal calibration under-covers. With
+    unseen_test_group=True every fifth test sample belongs to a group "g_new"
+    that no calibration sample has.
 
     Role prefixes make explicit SubjectSplit examples convenient. PatientSplit
     can instead assign any patients to parts using ratios and its own seed;
@@ -52,6 +56,8 @@ class SyntheticDataset:
         uniform=False,
         test_class=None,
         groups=None,
+        hard_group=None,
+        unseen_test_group=False,
     ):
         rng = np.random.default_rng(seed)
         self.samples = []
@@ -69,6 +75,10 @@ class SyntheticDataset:
                 x = np.zeros(3) if uniform else rng.normal(size=3)
                 if not uniform:
                     x[label] += 2
+                if groups and hard_group is not None and i % groups == hard_group:
+                    # The features above were built from the true label; this
+                    # group's observed label is independent of them.
+                    label = int(rng.integers(0, 2 if mode == "binary" else 3))
                 sample = {
                     "patient_id": f"{role}-{i}",
                     "record_id": f"{role}-{i}",
@@ -77,6 +87,8 @@ class SyntheticDataset:
                 }
                 if groups:
                     sample["group"] = f"g{i % groups}"
+                if groups and unseen_test_group and role == "test" and i % 5 == 0:
+                    sample["group"] = "g_new"
                 self.samples.append(sample)
 
     def set_task(self, task, *, split, input_processors=None, output_processors=None):
