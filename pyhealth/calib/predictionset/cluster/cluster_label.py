@@ -311,8 +311,12 @@ class ClusterLabel(SetPredictor):
         )
         self.kmeans_model.fit(train_embeddings)
 
-        # Assign calibration samples to clusters out-of-sample
-        cal_cluster_labels = self.kmeans_model.predict(cal_embeddings)
+        # Assign calibration samples to clusters out-of-sample. K-means only predicts
+        # on data of the dtype it was fitted on, so convert to the centers' dtype
+        # (training embeddings may be float64 while the model's are float32).
+        cal_cluster_labels = self.kmeans_model.predict(
+            cal_embeddings.astype(self.kmeans_model.cluster_centers_.dtype, copy=False)
+        )
 
         print(f"Cluster assignments: {np.bincount(cal_cluster_labels, minlength=self.n_clusters)}")
 
@@ -404,7 +408,11 @@ class ClusterLabel(SetPredictor):
         sample_embedding = np.atleast_2d(sample_embedding)
 
         # Predict cluster for each sample in the batch
-        cluster_ids = self.kmeans_model.predict(sample_embedding)
+        cluster_ids = self.kmeans_model.predict(
+            sample_embedding.astype(
+                self.kmeans_model.cluster_centers_.dtype, copy=False
+            )
+        )
 
         # Get cluster-specific threshold for each sample
         cluster_thresholds = np.array(
