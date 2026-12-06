@@ -42,7 +42,13 @@ def canary_suite(suite: SuiteSpec) -> SuiteSpec:
         seeds=(suite.seeds[0],),
         redraws=None
         if suite.redraws is None
-        else dataclasses.replace(suite.redraws, count=1, calibration_patients=()),
+        else dataclasses.replace(
+            suite.redraws,
+            count=1,
+            calibration_patients=(),
+            # keeps the number of split parts the suite's split returns
+            calibrate_on=suite.redraws.calibrate_on[:1],
+        ),
         alphas=(alpha,),
         datasets=tuple(datasets),
     )

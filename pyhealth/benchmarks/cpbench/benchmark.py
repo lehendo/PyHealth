@@ -150,13 +150,14 @@ def _validate_protocol(
 
     if redraw is not None:
         required = {"index", "calibration_fraction"}
-        if not isinstance(redraw, Mapping) or not required <= set(redraw) <= required | {
-            "calibration_patients"
-        }:
+        optional = {"calibration_patients", "calibrate_on"}
+        if not isinstance(redraw, Mapping) or not required <= set(redraw) <= required | optional:
             raise ValueError(
                 "protocol.redraw needs index and calibration_fraction, "
-                "and optionally calibration_patients"
+                "and optionally calibration_patients and calibrate_on"
             )
+        if redraw.get("calibrate_on", "pool") not in ("source", "pool"):
+            raise ValueError("protocol.redraw.calibrate_on must be 'source' or 'pool'")
         budget = redraw.get("calibration_patients", 1)
         if isinstance(budget, bool) or not isinstance(budget, int) or budget < 1:
             raise ValueError("protocol.redraw.calibration_patients must be a positive integer")
