@@ -11,6 +11,15 @@ from .manifest import (
     suite_hash,
     write_manifest,
 )
+from .runner import (
+    default_evaluate,
+    load_records,
+    load_results,
+    parse_shard,
+    run_suite,
+    shard_of,
+    write_report,
+)
 from .spec import (
     ClassRef,
     DatasetEntry,
@@ -24,6 +33,13 @@ from .spec import (
 )
 
 __all__ = [
+    "write_report",
+    "shard_of",
+    "run_suite",
+    "parse_shard",
+    "load_results",
+    "load_records",
+    "default_evaluate",
     "write_manifest",
     "write_json",
     "write_csv",

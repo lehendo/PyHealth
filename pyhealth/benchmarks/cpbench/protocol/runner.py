@@ -1,0 +1,252 @@
+"""Run a suite's evaluations one record at a time: resumable, shardable, comparable.
+
+Each run writes one JSON record, atomically, named by its *portable id* (which does
+not depend on where the data is mounted). That gives three properties a long campaign
+needs:
+
+* **Resume.** A run whose record already says ``success`` is skipped, so a killed job
+  restarts where it stopped. Failed runs are retried only on request.
+* **Sharding.** ``shard=(i, n)`` runs the runs whose portable id hashes to ``i`` of
+  ``n``; independent processes, on different GPUs or servers, cover the grid together
+  and disjointly.
+* **Merging across machines.** Records from any machine match their runs by portable
+  id, so :func:`load_results` pools them.
+
+Records also store the GPU class each run used. A cell whose seeds ran on different
+GPU classes is flagged by :func:`write_report`, since hardware differences can move
+numbers the seeds are supposed to explain.
+
+A record's ``private`` section holds the raw error text, which may contain patient
+data. It never appears in a report, and records must not be published.
+"""
+
+from __future__ import annotations
+
+import datetime
+import json
+import os
+import time
+from pathlib import Path
+from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple
+
+from pyhealth.benchmarks import Evaluation, Result
+from pyhealth.benchmarks._serialization import _result_value
+
+from .aggregate import aggregate, write_csv, write_json
+from .grid import Run
+from .manifest import build_manifest, portable_id, write_manifest
+from .spec import SuiteSpec
+
+RECORD_VERSION = 1
+CELL_FIELDS = ("dataset", "profile", "task", "model", "method", "alpha")
+
+
+def shard_of(portable: str, count: int) -> int:
+    """Which of ``count`` shards a portable id belongs to (stable across machines)."""
+    if count < 1:
+        raise ValueError(f"shard count must be at least 1, got {count}")
+    return int(portable[:12], 16) % count
+
+
+def parse_shard(text: str) -> Tuple[int, int]:
+    """``"2/8"`` -> ``(2, 8)``.
+
+    Raises:
+        ValueError: If the text is not ``i/n`` with ``0 <= i < n``.
+    """
+    try:
+        index, count = (int(part) for part in text.split("/"))
+    except ValueError:
+        raise ValueError(f"shard must look like 'i/n', got {text!r}") from None
+    if count < 1 or not 0 <= index < count:
+        raise ValueError(f"shard {text!r} needs 0 <= i < n")
+    return index, count
+
+
+def record_path(out_dir: os.PathLike, portable: str) -> Path:
+    return Path(out_dir) / "runs" / f"{portable}.json"
+
+
+def _gpu_class() -> str:
+    import torch
+
+    if torch.cuda.is_available():
+        return torch.cuda.get_device_name(0)
+    return "cpu"
+
+
+def _write_record(path: Path, record: Mapping[str, Any]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_name(path.name + ".tmp")
+    with open(temporary, "w", encoding="utf-8") as handle:
+        json.dump(record, handle, indent=2, sort_keys=True, allow_nan=False)
+    os.replace(temporary, path)
+
+
+def read_record(path: os.PathLike) -> Optional[Dict[str, Any]]:
+    """A record, or None if the file is absent or unreadable (a half-written file)."""
+    try:
+        with open(path, "r", encoding="utf-8") as handle:
+            record = json.load(handle)
+    except (OSError, ValueError):
+        return None
+    return record if isinstance(record, dict) and "status" in record else None
+
+
+def make_record(run: Run, result: Result, seconds: float) -> Dict[str, Any]:
+    """Serialize one finished run. Error text goes only into ``private``."""
+    metadata = dict(result.metadata or {})
+    error = metadata.pop("error", None)
+    return {
+        "version": RECORD_VERSION,
+        "portable_id": portable_id(run.evaluation),
+        "evaluation_id": run.evaluation.id,
+        "cell": _result_value(dict(run.cell)),
+        "seed": run.seed,
+        "status": result.status,
+        "metrics": _result_value(dict(result.metrics)),
+        "metadata": _result_value(metadata),
+        "private": {"error": None if error is None else str(error)[:2000]},
+        "gpu": _gpu_class(),
+        "seconds": round(seconds, 3),
+        "finished": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+    }
+
+
+def default_evaluate(evaluation: Evaluation, cache_dir: Optional[os.PathLike]) -> Result:
+    """Run one evaluation through CPBench."""
+    from pyhealth.benchmarks.cpbench import CPBench
+
+    return CPBench().evaluate([evaluation], cache_dir=cache_dir)[evaluation]
+
+
+def run_suite(
+    runs: Sequence[Run],
+    out_dir: os.PathLike,
+    *,
+    cache_dir: Optional[os.PathLike] = None,
+    shard: Tuple[int, int] = (0, 1),
+    retry_failed: bool = False,
+    limit: Optional[int] = None,
+    evaluate: Callable[[Evaluation, Optional[os.PathLike]], Result] = default_evaluate,
+    log: Callable[[str], None] = print,
+) -> Dict[str, int]:
+    """Run this shard's share of the runs, skipping those already recorded.
+
+    Args:
+        runs: The expanded suite.
+        out_dir: Where records are written (``<out_dir>/runs/<portable id>.json``).
+        cache_dir: CPBench cache for datasets, checkpoints and base outputs.
+        shard: ``(i, n)``: handle the runs whose portable id falls in shard ``i`` of ``n``.
+        retry_failed: Re-run runs whose record says ``failed``.
+        limit: Run at most this many (not counting skipped ones); for smoke checks.
+        evaluate: ``(evaluation, cache_dir) -> Result``; replace it to test or to use
+            another executor.
+        log: Called with one line per run.
+
+    Returns:
+        Counts: ``selected``, ``skipped``, ``ran``, ``succeeded``, ``failed``.
+    """
+    index, count = shard
+    shard_of("0" * 12, count)  # validates count
+    selected = [
+        (run, portable_id(run.evaluation))
+        for run in runs
+        if shard_of(portable_id(run.evaluation), count) == index
+    ]
+    counts = {"selected": len(selected), "skipped": 0, "ran": 0, "succeeded": 0, "failed": 0}
+    for run, portable in selected:
+        existing = read_record(record_path(out_dir, portable))
+        if existing is not None and (existing["status"] == "success" or not retry_failed):
+            counts["skipped"] += 1
+            continue
+        if limit is not None and counts["ran"] >= limit:
+            break
+        started = time.time()
+        result = evaluate(run.evaluation, cache_dir)
+        record = make_record(run, result, time.time() - started)
+        _write_record(record_path(out_dir, portable), record)
+        counts["ran"] += 1
+        counts["succeeded" if result.status == "success" else "failed"] += 1
+        log(
+            f"{portable[:10]} {run.cell['dataset']}/{run.cell['model']}/{run.cell['method']} "
+            f"alpha={run.cell['alpha']} seed={run.seed}: {result.status} "
+            f"({record['seconds']}s)"
+            + ("" if result.status == "success" else f" [{record['metadata'].get('error_type')}]")
+        )
+    return counts
+
+
+def load_records(out_dir: os.PathLike) -> Dict[str, Dict[str, Any]]:
+    """Every readable record in a directory, keyed by portable id."""
+    records = {}
+    for path in sorted((Path(out_dir) / "runs").glob("*.json")):
+        record = read_record(path)
+        if record is not None:
+            records[record["portable_id"]] = record
+    return records
+
+
+def load_results(
+    runs: Sequence[Run], *out_dirs: os.PathLike
+) -> Tuple[Dict[Evaluation, Result], Dict[str, Dict[str, Any]]]:
+    """Results for ``runs`` pooled from one or more record directories.
+
+    Records are matched by portable id, so directories written on different machines
+    combine. When a run appears in several directories, a success wins over a failure.
+
+    Returns:
+        ``(results, records)``: results by Evaluation for ``aggregate``, and the
+        matched records by portable id.
+    """
+    pooled: Dict[str, Dict[str, Any]] = {}
+    for directory in out_dirs:
+        for portable, record in load_records(directory).items():
+            if portable not in pooled or (
+                record["status"] == "success" and pooled[portable]["status"] != "success"
+            ):
+                pooled[portable] = record
+    results: Dict[Evaluation, Result] = {}
+    matched: Dict[str, Dict[str, Any]] = {}
+    for run in runs:
+        portable = portable_id(run.evaluation)
+        record = pooled.get(portable)
+        if record is None:
+            continue
+        metadata = dict(record.get("metadata") or {})
+        results[run.evaluation] = Result(record["status"], dict(record["metrics"]), metadata)
+        matched[portable] = record
+    return results, matched
+
+
+def write_report(
+    suite: SuiteSpec,
+    runs: Sequence[Run],
+    out_dir: os.PathLike,
+    *more_dirs: os.PathLike,
+    roots=None,
+) -> Dict[str, Path]:
+    """Aggregate pooled records into ``summary.json``, ``summary.csv`` and ``manifest.json``.
+
+    Every row also carries ``gpu_classes`` (the GPU classes its runs used) and
+    ``mixed_hardware``, true when one cell's seeds ran on more than one class.
+    """
+    results, records = load_results(runs, out_dir, *more_dirs)
+    rows = aggregate(runs, results)
+    by_cell: Dict[tuple, set] = {}
+    for run in runs:
+        record = records.get(portable_id(run.evaluation))
+        if record is not None:
+            by_cell.setdefault(run.cell_key, set()).add(record.get("gpu", "unknown"))
+    for row in rows:
+        key = tuple(sorted((field, row[field]) for field in CELL_FIELDS))
+        classes = sorted(by_cell.get(key, set()))
+        row["gpu_classes"] = classes
+        row["mixed_hardware"] = len(classes) > 1
+    out = Path(out_dir)
+    manifest = build_manifest(suite, runs, results, roots=roots)
+    return {
+        "json": write_json(rows, out / "summary.json"),
+        "csv": write_csv(rows, out / "summary.csv"),
+        "manifest": write_manifest(manifest, out / "manifest.json"),
+    }
