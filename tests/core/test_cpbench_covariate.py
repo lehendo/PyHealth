@@ -144,7 +144,8 @@ def compare_native(test, ev):
     for name, value in expected.items():
         test.assertAlmostEqual(result.metrics[name], value)
 
-    test.assertEqual(result.metadata, {"class_labels": [0, 1, 2]})
+    sizes = {"n_calibration": len(splits["calibration"]), "n_test": len(splits["test"])}
+    test.assertEqual(result.metadata, {"class_labels": [0, 1, 2], **sizes})
     test.assertIsNone(result.artifact)
 
 
