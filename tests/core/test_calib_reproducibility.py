@@ -141,6 +141,24 @@ class TestApsReproducibility(unittest.TestCase):
                     predictor.calibrate(cal_dataset=None)
                 torch.testing.assert_close(predictor.t, first)
 
+    def test_raps_is_as_reproducible_as_aps(self):
+        for cls, module in CASES:
+            with self.subTest(cls=cls.__name__):
+                sets = [
+                    _sets(
+                        _calibrated(cls, module, 0.1, self.cal, score_type="raps", random_state=7),
+                        self.test,
+                        batch_size,
+                    )
+                    for batch_size in (1, 16, 300)
+                ]
+                np.testing.assert_array_equal(sets[0], sets[1])
+                np.testing.assert_array_equal(sets[0], sets[2])
+                predictor = _calibrated(cls, module, 0.1, self.cal, score_type="raps", random_state=7)
+                np.testing.assert_array_equal(
+                    _sets(predictor, self.test, 64), _sets(predictor, self.test, 64)
+                )
+
     def test_a_different_seed_changes_the_randomized_sets(self):
         a = _sets(_calibrated(BaseConformal, bc_mod, 0.1, self.cal, score_type="aps", random_state=1), self.test, 64)
         b = _sets(_calibrated(BaseConformal, bc_mod, 0.1, self.cal, score_type="aps", random_state=2), self.test, 64)
