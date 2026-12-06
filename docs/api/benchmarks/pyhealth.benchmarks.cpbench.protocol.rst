@@ -56,6 +56,45 @@ Each :class:`~pyhealth.benchmarks.cpbench.protocol.Run` carries its Evaluation, 
 ``cell`` (dataset, profile, task, model, method and alpha) and its seed. Runs that
 differ only in seed share a cell, which is the unit that results are aggregated over.
 
+Aggregating across seeds
+------------------------
+
+:func:`~pyhealth.benchmarks.cpbench.protocol.aggregate` returns one row per cell
+with the mean, the sample standard deviation (``ddof=1``; NaN for a single run), the
+minimum and the maximum of every metric. Nothing is dropped silently:
+
+* failed runs are counted and listed by seed and error type, and a cell with any
+  failed or missing run has ``complete=False``;
+* a NaN metric value, such as a rate that is undefined on a run, is counted in
+  ``n_nan`` and left out of the mean, and a metric that is NaN everywhere stays NaN;
+* array metrics are summarised elementwise, and incompatible shapes or non-numeric
+  values are flagged with an ``error`` entry.
+
+Error messages are never copied into the rows, the CSV or the JSON: a result's
+``error`` text may contain patient data and must not be published, so only
+``error_type`` is kept.
+
+Manifests
+---------
+
+:func:`~pyhealth.benchmarks.cpbench.protocol.build_manifest` records what produced a
+set of results: the suite and its hash, the PyHealth commit and whether the checkout
+was modified, the Python, torch and numpy versions, the hardware (GPU classes, CUDA
+version, CPU count), the dataset roots with the sizes of their marker files, and every
+run's evaluation id, portable id, cell, seed and status.
+
+Evaluation ids contain the dataset root, so the same experiment has different ids on
+different machines. The *portable id* leaves out the root, cache directory and worker
+count: the same experiment has the same portable id wherever the data is mounted.
+
+Code launched from a copy without a ``.git`` directory can pass its commit in the
+``CPBENCH_COMMIT`` (and ``CPBENCH_DIRTY``, ``0`` or ``1``) environment variables.
+
+Results should only be pooled when they come from the same code, library versions and
+suite. :func:`~pyhealth.benchmarks.cpbench.protocol.require_comparable` raises
+:class:`~pyhealth.benchmarks.cpbench.protocol.ManifestMismatch` otherwise. Different GPU
+classes do not block pooling, but they stay recorded in each manifest.
+
 Validation
 ----------
 
@@ -73,6 +112,28 @@ API Reference
 .. autofunction:: pyhealth.benchmarks.cpbench.protocol.expand
 
 .. autofunction:: pyhealth.benchmarks.cpbench.protocol.resolve
+
+.. autofunction:: pyhealth.benchmarks.cpbench.protocol.aggregate
+
+.. autofunction:: pyhealth.benchmarks.cpbench.protocol.flatten
+
+.. autofunction:: pyhealth.benchmarks.cpbench.protocol.write_csv
+
+.. autofunction:: pyhealth.benchmarks.cpbench.protocol.write_json
+
+.. autofunction:: pyhealth.benchmarks.cpbench.protocol.build_manifest
+
+.. autofunction:: pyhealth.benchmarks.cpbench.protocol.write_manifest
+
+.. autofunction:: pyhealth.benchmarks.cpbench.protocol.portable_id
+
+.. autofunction:: pyhealth.benchmarks.cpbench.protocol.compare_manifests
+
+.. autofunction:: pyhealth.benchmarks.cpbench.protocol.require_comparable
+
+.. autofunction:: pyhealth.benchmarks.cpbench.protocol.suite_hash
+
+.. autoexception:: pyhealth.benchmarks.cpbench.protocol.ManifestMismatch
 
 .. autoclass:: pyhealth.benchmarks.cpbench.protocol.SuiteSpec
     :members:
