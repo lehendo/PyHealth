@@ -63,6 +63,36 @@ def encode_binary_labels(values):
     return flat[:, 0].astype(np.int64)
 
 
+def per_class_alpha(alpha, class_count):
+    """One miscoverage level per class, as a list.
+
+    A scalar becomes ``class_count`` copies; a sequence must already have one level per
+    class. Methods such as LABEL and BaseConformal treat a scalar ``alpha`` as a
+    marginal level and an array as per-class levels, so this selects class-conditional
+    calibration. Whether each level lies in (0, 1) is left to the method.
+
+    Examples:
+        >>> per_class_alpha(0.1, 3)
+        [0.1, 0.1, 0.1]
+        >>> per_class_alpha([0.1, 0.2], 2)
+        [0.1, 0.2]
+        >>> per_class_alpha([0.1, 0.2], 3)
+        Traceback (most recent call last):
+            ...
+        ValueError: alpha has 2 levels but the task has 3 classes
+    """
+    if alpha is None or isinstance(alpha, (bool, str)):
+        raise ValueError(f"per_class_alpha needs a numeric alpha, got {alpha!r}")
+    levels = np.asarray(alpha, dtype=float)
+    if levels.ndim == 0:
+        return [float(levels)] * class_count
+    if levels.ndim != 1 or len(levels) != class_count:
+        raise ValueError(
+            f"alpha has {levels.size} levels but the task has {class_count} classes"
+        )
+    return [float(level) for level in levels]
+
+
 # --- Label and output validation ---
 
 

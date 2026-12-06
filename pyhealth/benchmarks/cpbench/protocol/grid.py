@@ -159,7 +159,7 @@ def expand(
                                 "method": {
                                     "class": method_class,
                                     "params": method_parameters(method, method_class, alpha, seed),
-                                    "options": {"calibration_kwargs": {}},
+                                    "options": {"calibration_kwargs": {}, **dict(method.options)},
                                 },
                                 "metrics": list(suite.metrics),
                                 "protocol": {

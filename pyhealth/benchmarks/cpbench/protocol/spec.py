@@ -53,6 +53,7 @@ class MethodSpec:
     name: str
     cls: str
     params: Mapping[str, Any] = field(default_factory=dict)
+    options: Mapping[str, Any] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -124,11 +125,15 @@ def _model(raw: Mapping) -> ModelSpec:
 
 
 def _method(raw: Mapping) -> MethodSpec:
-    _only(raw, {"name", "class", "params"}, {"name", "class"}, "method")
+    _only(raw, {"name", "class", "params", "options"}, {"name", "class"}, "method")
+    options = raw.get("options") or {}
+    if not isinstance(options, Mapping):
+        raise ValueError(f"method {raw['name']!r}: options must be a mapping")
     return MethodSpec(
         name=str(raw["name"]),
         cls=_dotted(raw["class"], f"method {raw['name']!r}"),
         params=dict(raw.get("params") or {}),
+        options=dict(options),
     )
 
 
