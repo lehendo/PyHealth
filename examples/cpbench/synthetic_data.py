@@ -9,8 +9,9 @@ from pyhealth.tasks import BaseTask
 class SyntheticTask(BaseTask):
     """Preserve raw samples and choose the label processor through output_schema.
 
-    mode="multiclass" expects one class label per sample. mode="multilabel"
-    expects a list of labels and encodes it as a binary class-membership vector.
+    mode="multiclass" expects one class label per sample. mode="binary"
+    expects one 0/1 label per sample. mode="multilabel" expects a list of
+    labels and encodes it as a binary class-membership vector.
     This task does not convert an incorrectly labelled dataset into another task.
     """
 
@@ -28,8 +29,9 @@ class SyntheticTask(BaseTask):
 class SyntheticDataset:
     """In-memory source exposing the same set_task interface as BaseDataset.
 
-    mode="multiclass" generates integer labels, e.g. 2; mode="multilabel"
-    generates label lists, e.g. [0, 2]. This changes the actual generated samples.
+    mode="multiclass" generates integer labels, e.g. 2; mode="binary" generates
+    0/1 labels; mode="multilabel" generates label lists, e.g. [0, 2]. This
+    changes the actual generated samples.
     mode is this constructor's argument, not a general CPBench dataset setting.
     seed controls feature noise, independently of the split and evaluation seeds.
 
@@ -57,6 +59,8 @@ class SyntheticDataset:
         ):
             for i in range(count):
                 label = i % 3 if role != "test" or test_class is None else test_class
+                if mode == "binary":
+                    label = i % 2 if role != "test" or test_class is None else test_class
                 if mode == "multilabel":
                     label = [i % 3] if i % 2 == 0 else [i % 3, (i + 1) % 3]
                 x = np.zeros(3) if uniform else rng.normal(size=3)

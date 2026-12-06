@@ -4,9 +4,59 @@ import numpy as np
 import torch
 
 from pyhealth.benchmarks import Result
+from pyhealth.calib.utils import binary_to_two_columns
 from pyhealth.metrics import multiclass_metrics_fn
 
 from .collection import collect_predictions
+
+CLASSIFICATION_MODES = ("multiclass", "binary")
+
+
+def require_classification_model(model):
+    """Return the model mode, requiring a multiclass or binary classifier.
+
+    Prediction-set adapters score every task as a set over class columns. A binary
+    model is presented to them as two classes, columns for labels 0 and 1.
+
+    Examples:
+        >>> from types import SimpleNamespace
+        >>> require_classification_model(SimpleNamespace(mode="binary"))
+        'binary'
+        >>> require_classification_model(SimpleNamespace(mode="multilabel"))
+        Traceback (most recent call last):
+            ...
+        ValueError: set prediction requires a multiclass or binary model, got mode='multilabel'
+    """
+    mode = getattr(model, "mode", None)
+    if mode not in CLASSIFICATION_MODES:
+        raise ValueError(
+            "set prediction requires a multiclass or binary model, "
+            f"got mode={mode!r}"
+        )
+
+    return mode
+
+
+def encode_binary_labels(values):
+    """Return binary labels as a one-dimensional integer array of 0 and 1.
+
+    Binary label processors yield one float per sample, shaped (N,) or (N, 1).
+
+    Examples:
+        >>> encode_binary_labels(np.array([[0.0], [1.0]])).tolist()
+        [0, 1]
+        >>> encode_binary_labels(np.array([[0.5]]))
+        Traceback (most recent call last):
+            ...
+        ValueError: binary labels must be one 0/1 value per sample
+    """
+    values = np.asarray(values)
+    flat = values.reshape(len(values), -1)
+    if flat.shape[1] != 1 or not np.isin(flat, [0, 1]).all():
+        raise ValueError("binary labels must be one 0/1 value per sample")
+
+    return flat[:, 0].astype(np.int64)
+
 
 # --- Label and output validation ---
 
@@ -97,16 +147,26 @@ def predict_classification_sets(predictor, model, dataset, batch_size):
         dataset,
         batch_size,
         predict_batch=lambda batch: predict_classification_set_batch(
-            predictor, batch, model.feature_keys, model.label_keys[0]
+            predictor,
+            batch,
+            model.feature_keys,
+            model.label_keys[0],
+            binary=getattr(model, "mode", None) == "binary",
         ),
     )
 
 
-def predict_classification_set_batch(predictor, batch, feature_keys, label_key):
+def predict_classification_set_batch(
+    predictor, batch, feature_keys, label_key, binary=False
+):
     """Call a PyTorch set predictor with features only, returning NumPy views.
 
     The collector copies these views. An online adapter recording them before
     feedback must use copy_predictions before calling the method's update.
+
+    A binary predictor reports its native probability of the positive label.
+    With ``binary=True`` the result is expressed over the two class columns,
+    [1 - p, p], and the labels become integer 0/1, matching the prediction sets.
 
     Examples:
         >>> predictor = lambda x: {"y_prob": x, "y_predset": x > 0.5}
@@ -127,9 +187,15 @@ def predict_classification_set_batch(predictor, batch, feature_keys, label_key):
             "classification set predictor must return y_prob and y_predset"
         )
 
+    y_true = torch.as_tensor(batch[label_key]).detach().cpu().numpy()
+    y_prob = output["y_prob"].detach().cpu().numpy()
+    if binary:
+        y_true = encode_binary_labels(y_true)
+        y_prob = binary_to_two_columns(y_prob)
+
     return {
-        "y_true": torch.as_tensor(batch[label_key]).detach().cpu().numpy(),
-        "y_prob": output["y_prob"].detach().cpu().numpy(),
+        "y_true": y_true,
+        "y_prob": y_prob,
         "y_predset": output["y_predset"].detach().cpu().numpy(),
     }
 

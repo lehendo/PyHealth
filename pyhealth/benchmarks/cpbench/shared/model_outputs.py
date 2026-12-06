@@ -12,6 +12,7 @@ import numpy as np
 import torch
 from torch.utils.data import Dataset
 
+from .classification import encode_binary_labels
 from .collection import _row_count, collect_predictions
 
 _ROW = "__cpbench_row__"
@@ -139,8 +140,13 @@ def _validate_predictions(predictions, metadata):
         not isinstance(labels, list) or not labels or len(set(labels)) != len(labels)
     ):
         raise ValueError("class_labels must contain unique labels in column order")
-    if metadata["mode"] in {"multiclass", "multilabel"} and labels is None:
+    if (
+        metadata["mode"] in {"multiclass", "multilabel", "binary"}
+        and labels is None
+    ):
         raise ValueError("classification model predictions require class_labels")
+    if metadata["mode"] == "binary" and len(labels) != 2:
+        raise ValueError("binary model predictions require exactly two class_labels")
     if not predictions:
         raise ValueError("model predictions must contain at least one split")
 
@@ -159,6 +165,12 @@ def _validate_predictions(predictions, metadata):
             or np.any((truth < 0) | (truth >= len(labels)))
         ):
             raise ValueError(f"{role}.y_true must contain encoded class indices")
+        if metadata["mode"] == "binary" and (
+            truth.ndim != 1
+            or not np.issubdtype(truth.dtype, np.integer)
+            or not np.isin(truth, [0, 1]).all()
+        ):
+            raise ValueError(f"{role}.y_true must contain 0/1 labels")
         if metadata["mode"] == "multilabel" and (
             truth.shape != (len(truth), len(labels)) or not np.isin(truth, [0, 1]).all()
         ):
@@ -177,6 +189,17 @@ def _validate_predictions(predictions, metadata):
                 and values.shape != (len(outputs["y_true"]), len(labels))
             ):
                 raise ValueError(f"{role}.{name} does not match the class columns")
+            if (
+                metadata["mode"] == "binary"
+                and name in {"y_prob", "logit"}
+                and values.shape not in {(len(truth),), (len(truth), 1)}
+            ):
+                raise ValueError(f"{role}.{name} must hold one value per sample")
+            if name == "y_prob" and metadata["mode"] == "binary":
+                if np.any((values < 0) | (values > 1)):
+                    raise ValueError(
+                        f"{role}.y_prob must contain probabilities in [0, 1]"
+                    )
             if name == "y_prob" and metadata["mode"] in {"multiclass", "multilabel"}:
                 if np.any((values < 0) | (values > 1)):
                     raise ValueError(
@@ -247,8 +270,12 @@ def collect_model_predictions(model, splits, outputs, batch_size):
                     f"base model does not return outputs: {sorted(missing)}"
                 )
 
+            labels = torch.as_tensor(batch[label_key]).detach().cpu().numpy()
+            if getattr(model, "mode", None) == "binary":
+                labels = encode_binary_labels(labels)
+
             return {
-                "y_true": torch.as_tensor(batch[label_key]).detach().cpu().numpy(),
+                "y_true": labels,
                 _SAMPLE_HASH: sample_hashes,
                 **{name: result[name].detach().cpu().numpy() for name in fields},
             }
