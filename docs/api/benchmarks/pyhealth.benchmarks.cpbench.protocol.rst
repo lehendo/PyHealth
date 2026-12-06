@@ -95,6 +95,30 @@ suite. :func:`~pyhealth.benchmarks.cpbench.protocol.require_comparable` raises
 :class:`~pyhealth.benchmarks.cpbench.protocol.ManifestMismatch` otherwise. Different GPU
 classes do not block pooling, but they stay recorded in each manifest.
 
+Running a suite
+---------------
+
+:func:`~pyhealth.benchmarks.cpbench.protocol.run_suite` runs a list of runs and writes one
+JSON record per run, atomically, named by the run's portable id. That makes a long
+campaign safe to interrupt and easy to spread over machines:
+
+* **Resume.** A run whose record already says ``success`` is skipped, so a killed job
+  restarts where it stopped. Failed runs are retried only with ``retry_failed=True``.
+* **Sharding.** ``shard=(i, n)`` runs the runs whose portable id falls in shard ``i`` of
+  ``n``. Independent processes, on different GPUs or servers, cover the grid together
+  and disjointly, with no coordination.
+* **Pooling.** Records match their runs by portable id, so
+  :func:`~pyhealth.benchmarks.cpbench.protocol.load_results` combines directories
+  written on different machines, and a success in any of them beats a failure.
+
+Each record stores the GPU class the run used. :func:`~pyhealth.benchmarks.cpbench.protocol.write_report`
+aggregates the pooled records into ``summary.json``, ``summary.csv`` and
+``manifest.json``, and marks any cell whose seeds ran on more than one GPU class
+(``mixed_hardware``), since hardware can move numbers the seeds are meant to explain.
+
+A record's ``private`` section holds the raw error text, which may contain patient
+data. It never appears in a report, and record files must not be published.
+
 Validation
 ----------
 
@@ -134,6 +158,18 @@ API Reference
 .. autofunction:: pyhealth.benchmarks.cpbench.protocol.suite_hash
 
 .. autoexception:: pyhealth.benchmarks.cpbench.protocol.ManifestMismatch
+
+.. autofunction:: pyhealth.benchmarks.cpbench.protocol.run_suite
+
+.. autofunction:: pyhealth.benchmarks.cpbench.protocol.load_results
+
+.. autofunction:: pyhealth.benchmarks.cpbench.protocol.load_records
+
+.. autofunction:: pyhealth.benchmarks.cpbench.protocol.write_report
+
+.. autofunction:: pyhealth.benchmarks.cpbench.protocol.parse_shard
+
+.. autofunction:: pyhealth.benchmarks.cpbench.protocol.shard_of
 
 .. autoclass:: pyhealth.benchmarks.cpbench.protocol.SuiteSpec
     :members:
