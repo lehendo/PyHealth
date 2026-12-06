@@ -29,7 +29,7 @@ from .model_outputs import (
     require_model_outputs,
     save_model_predictions,
 )
-from .redraws import calibration_rows
+from .redraws import budget_rows, calibration_rows
 
 # --- Evaluation preparation ---
 
@@ -123,8 +123,15 @@ def _prepare_cached(params, required, outputs, root, checkpoint):
             fields.update(requested.pop(role, ()))
         fields.add(BATCH_PREFIX + "patient_id")
         requested["pool"] = tuple(sorted(fields))
+        if redraw.get("calibrate_on") == "source":
+            requested["source"] = tuple(sorted(fields | set(requested.get("source", ()))))
+        held_out = ("pool", "source") if redraw.get("calibrate_on") == "source" else ("pool",)
         required = tuple(
-            dict.fromkeys("pool" if r in HELD_OUT_ROLES else r for r in required)
+            dict.fromkeys(
+                role
+                for name in required
+                for role in (held_out if name in HELD_OUT_ROLES else (name,))
+            )
         )
 
     prediction_dir = root / "predictions" / "base" / checkpoint.name
@@ -193,8 +200,18 @@ def _prepare_cached(params, required, outputs, root, checkpoint):
         calibration, test = _held_out_rows(
             pool[BATCH_PREFIX + "patient_id"], redraw, params["protocol"].get("seed", 0)
         )
-        for role, rows in (("calibration", calibration), ("test", test)):
-            predictions[role] = {name: values[rows] for name, values in pool.items()}
+        predictions["test"] = {name: values[test] for name, values in pool.items()}
+        if redraw.get("calibrate_on") == "source":
+            pool = predictions.pop("source")
+            calibration = budget_rows(
+                pool[BATCH_PREFIX + "patient_id"],
+                seed=params["protocol"].get("seed", 0),
+                index=redraw["index"],
+                calibration_patients=redraw.get("calibration_patients"),
+            )
+        predictions["calibration"] = {
+            name: values[calibration] for name, values in pool.items()
+        }
 
     require_model_outputs(predictions, wanted_required, wanted_outputs)
     model = _CachedModel(
@@ -313,6 +330,14 @@ def resolve_dataset_refs(params, dataset):
 HELD_OUT_ROLES = ("calibration", "test")
 
 
+def _row_patients(part):
+    patient_ids = [None] * len(part)
+    for patient, rows in part.patient_to_index.items():
+        for row in rows:
+            patient_ids[row] = patient
+    return patient_ids
+
+
 def _held_out_rows(patient_ids, redraw, seed):
     """Calibration and test rows of one re-draw of the pool.
 
@@ -325,6 +350,8 @@ def _held_out_rows(patient_ids, redraw, seed):
         "calibration_fraction": redraw["calibration_fraction"],
     }
     test = ~calibration_rows(patient_ids, **arguments)
+    if redraw.get("calibrate_on") == "source":
+        return None, test  # calibration comes from the source part
     calibration = calibration_rows(
         patient_ids,
         calibration_patients=redraw.get("calibration_patients"),
@@ -335,27 +362,40 @@ def _held_out_rows(patient_ids, redraw, seed):
 
 
 def _redraw_splits(parts, redraw, seed):
-    """Name (train, pool) or (train, validation, pool) and divide the pool."""
-    if not isinstance(parts, (list, tuple)) or len(parts) not in (2, 3):
+    """Name the parts and divide the pool.
+
+    The parts are (train, pool) or (train, validation, pool). With ``calibrate_on``
+    there is also a source calibration part before the pool: (train, source, pool) or
+    (train, validation, source, pool).
+    """
+    held = ("source", "pool") if "calibrate_on" in redraw else ("pool",)
+    layouts = [("train", *held), ("train", "validation", *held)]
+    names = next(
+        (n for n in layouts if isinstance(parts, (list, tuple)) and len(parts) == len(n)),
+        None,
+    )
+    if names is None:
         raise ValueError(
-            "with re-draws the splitter must return (train, pool) or "
-            "(train, validation, pool)"
+            "with re-draws the splitter must return "
+            + " or ".join("(" + ", ".join(n) + ")" for n in layouts)
         )
-    names = ("train", "pool") if len(parts) == 2 else ("train", "validation", "pool")
     for name, part in zip(names, parts):
         if not isinstance(part, SampleDataset) or len(part) == 0:
             raise ValueError(f"{name} must be a nonempty SampleDataset")
     splits = dict(zip(names, parts))
 
     pool = splits["pool"]
-    patient_ids = [None] * len(pool)
-    for patient, rows in pool.patient_to_index.items():
-        for row in rows:
-            patient_ids[row] = patient
-
-    calibration, test = _held_out_rows(patient_ids, redraw, seed)
-    for role, rows in (("calibration", calibration), ("test", test)):
-        splits[role] = pool.subset([int(i) for i in np.flatnonzero(rows)])
+    calibration, test = _held_out_rows(_row_patients(pool), redraw, seed)
+    splits["test"] = pool.subset([int(i) for i in np.flatnonzero(test)])
+    if redraw.get("calibrate_on") == "source":
+        pool = splits["source"]
+        calibration = budget_rows(
+            _row_patients(pool),
+            seed=seed,
+            index=redraw["index"],
+            calibration_patients=redraw.get("calibration_patients"),
+        )
+    splits["calibration"] = pool.subset([int(i) for i in np.flatnonzero(calibration)])
 
     return splits
 

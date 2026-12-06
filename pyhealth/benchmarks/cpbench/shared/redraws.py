@@ -61,3 +61,33 @@ def calibration_rows(
     order = np.random.default_rng([seed, index]).permutation(len(patients))
 
     return np.isin(ids, patients[order[:count]])
+
+
+def budget_rows(patient_ids, *, seed, index, calibration_patients=None):
+    """Calibration rows taken from a source part that is used for calibration only.
+
+    All rows, or with a budget those of ``calibration_patients`` patients, chosen from
+    (seed, re-draw) so that a smaller budget is a subset of a larger one.
+
+    Raises:
+        ValueError: If the budget exceeds the number of patients.
+
+    Examples:
+        >>> budget_rows(["a", "a", "b"], seed=0, index=0).tolist()
+        [True, True, True]
+        >>> int(budget_rows(["a", "a", "b"], seed=0, index=0, calibration_patients=2).sum())
+        3
+    """
+    ids = np.asarray([str(patient) for patient in patient_ids])
+    if calibration_patients is None:
+        return np.ones(len(ids), dtype=bool)
+    patients = np.unique(ids)
+    if calibration_patients > len(patients):
+        raise ValueError(
+            f"a budget of {calibration_patients} calibration patients exceeds the "
+            f"{len(patients)} in the source calibration part"
+        )
+    # A stream of its own, independent of the pool's re-draw.
+    order = np.random.default_rng([seed, index, 1]).permutation(len(patients))
+
+    return np.isin(ids, patients[order[:calibration_patients]])

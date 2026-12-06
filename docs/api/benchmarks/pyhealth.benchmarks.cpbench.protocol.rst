@@ -62,6 +62,12 @@ computed once. The method's random state differs between re-draws.
 its own cell, a smaller budget is a subset of a larger one, and all budgets of a re-draw
 are scored on the same test patients.
 
+``calibrate_on: [source, pool]`` compares calibrating on source data with recalibrating
+on target data. The split then returns the training part, a source calibration part and
+the held-out pool, which is what :class:`~pyhealth.benchmarks.cpbench.scenarios.ShiftSplit`
+produces. ``source`` calibrates on the source part, ``pool`` on the calibration share of
+the target pool, and both are scored on the same test share of the pool.
+
 In reports, each metric's re-draws are averaged within a seed first, so ``mean``,
 ``std`` and ``n`` are over seeds. ``draw_std`` is the spread over all re-draws, which
 includes calibration set variability, and ``n_draws`` counts them.

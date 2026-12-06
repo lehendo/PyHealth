@@ -79,6 +79,7 @@ class RedrawSpec:
     count: int
     calibration_fraction: float = 0.5
     calibration_patients: Tuple[int, ...] = ()
+    calibrate_on: Tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -212,8 +213,9 @@ def parse_suite(document: Mapping) -> SuiteSpec:
         raise ValueError("suite split: params must be a mapping")
     ratios = tuple(float(r) for r in split_raw.get("ratios", SplitSpec().ratios))
     redraws = _redraws(document.get("redraws"))
-    # With re-draws the last part is the held-out pool that calibration and test share.
-    lengths = (3, 4) if redraws is None else (2, 3)
+    # With re-draws the last part is the held-out pool that calibration and test share;
+    # with calibrate_on a source calibration part precedes it.
+    lengths = (3, 4) if redraws is None or redraws.calibrate_on else (2, 3)
     if redraws is not None and split_params is None and "ratios" not in split_raw:
         raise ValueError(
             "suite split: with redraws give ratios as (train, pool) or (train, validation, pool)"
@@ -252,7 +254,8 @@ def parse_suite(document: Mapping) -> SuiteSpec:
 def _redraws(raw) -> Optional[RedrawSpec]:
     if raw is None:
         return None
-    _only(raw, {"count", "calibration_fraction", "calibration_patients"}, {"count"}, "suite redraws")
+    allowed = {"count", "calibration_fraction", "calibration_patients", "calibrate_on"}
+    _only(raw, allowed, {"count"}, "suite redraws")
     count = raw["count"]
     if isinstance(count, bool) or not isinstance(count, int) or not 1 <= count <= 10_000:
         raise ValueError(f"suite redraws: count must be an integer in [1, 10000], got {count!r}")
@@ -267,7 +270,17 @@ def _redraws(raw) -> Optional[RedrawSpec]:
             f"suite redraws: calibration_patients must be a list of positive integers, got {budgets!r}"
         )
     _unique(budgets, "suite redraws calibration_patients")
-    return RedrawSpec(count, fraction, tuple(budgets))
+    sources = raw.get("calibrate_on", [])
+    if (
+        not isinstance(sources, (list, tuple))
+        or ("calibrate_on" in raw and not sources)
+        or not set(map(str, sources)) <= {"source", "pool"}
+    ):
+        raise ValueError(
+            f"suite redraws: calibrate_on must list 'source' and/or 'pool', got {sources!r}"
+        )
+    _unique(sources, "suite redraws calibrate_on")
+    return RedrawSpec(count, fraction, tuple(budgets), tuple(sources))
 
 
 def load_suite(path: Optional[os.PathLike] = None) -> SuiteSpec:
