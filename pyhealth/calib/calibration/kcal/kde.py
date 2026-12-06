@@ -1,3 +1,4 @@
+import math
 from typing import Union
 
 import torch
@@ -12,13 +13,18 @@ class RBFKernelMean(torch.nn.Module):
         super().__init__()
         self.h = h
 
-    def forward(self, x, x1=None):
-        #if x1 is None: return 1
+    def log_kernel(self, x, x1=None):
+        """Logarithm of the kernel, ``-||x - x1||^2 / (dim * h)``.
+
+        Unlike ``log(forward(...))`` it cannot underflow to ``-inf``.
+        """
         _, dim = x.shape
         if x1 is None:
             x1 = x
-        d = torch.pow(torch.cdist(x,x1,2), 2) / (-dim * self.h)
-        return torch.exp(d)
+        return torch.pow(torch.cdist(x, x1, 2), 2) / (-dim * self.h)
+
+    def forward(self, x, x1=None):
+        return torch.exp(self.log_kernel(x, x1))
     def set_bandwidth(self, h: Union[int, float]):
         """Set the bandwidth"""
         self.h = h
@@ -54,21 +60,28 @@ def KDE_classification(X: torch.Tensor, Y: torch.Tensor, kern:RBFKernelMean=None
         kern = RBFKernelMean(h=1.)
     #Y is a one-hot representation
     if X_pred is None:
-        Kijs = kern(X, X)
+        log_kijs = kern.log_kernel(X, X)
         drop_max = True
     else:
         if len(X_pred.shape) == 1:
             X_pred = X_pred.unsqueeze(0)
-        Kijs = kern(X_pred, X)
+        log_kijs = kern.log_kernel(X_pred, X)
     if drop_max:
-        Kijs = torch.where(
-                Kijs < _MAX_KERNEL_VALUE-min_eps,
-                Kijs,
-                torch.zeros((), device=Kijs.device, dtype=Kijs.dtype)
-                )
-    Kijs = Kijs * weights #Kijs[:, j] *= weights[j]
-    Kijs = Kijs / torch.sum(Kijs, 1, keepdim=True).clip(min_eps) #K[i,j] = K(x[i], self.X[j])
-    pred = torch.matmul(Kijs, Y)
+        log_kijs = torch.where(
+            log_kijs < math.log(_MAX_KERNEL_VALUE - min_eps),
+            log_kijs,
+            torch.full((), -math.inf, device=log_kijs.device, dtype=log_kijs.dtype),
+        )
+    if isinstance(weights, torch.Tensor):
+        log_kijs = log_kijs + torch.log(weights)  # log_kijs[:, j] += log weights[j]
+    # A scalar weight multiplies every kernel value by the same constant, which
+    # normalization removes.
+    # Normalizing in log space keeps every row a distribution even when all kernel
+    # values are far below the float range; a row with nothing left (every support
+    # point dropped) has no estimate and stays zero.
+    kijs = torch.softmax(log_kijs, dim=1)
+    kijs = torch.nan_to_num(kijs, nan=0.0)
+    pred = torch.matmul(kijs, Y)
     return pred
 
 def batched_KDE_classification(X: torch.Tensor, Y: torch.Tensor, kern=None, X_pred: torch.Tensor=None,
