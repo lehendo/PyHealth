@@ -115,8 +115,19 @@ def _prepare_cached(params, required, outputs, root, checkpoint):
     # With re-draws, calibration and test are slices of one held-out pool: its outputs
     # are produced and cached once and every re-draw selects its own rows from them.
     redraw = params["protocol"].get("redraw")
+    tuning = params["protocol"].get("tuning", False)
     wanted_required, wanted_outputs = required, requested
-    if redraw is not None and requested is not None:
+    if tuning and requested is not None:
+        requested = dict(requested)
+        fields = set(requested.get("validation", ()))
+        for role in HELD_OUT_ROLES:
+            fields.update(requested.pop(role, ()))
+        fields.add(BATCH_PREFIX + "patient_id")
+        requested["validation"] = tuple(sorted(fields))
+        required = tuple(
+            dict.fromkeys("validation" if r in HELD_OUT_ROLES else r for r in required)
+        )
+    elif redraw is not None and requested is not None:
         requested = dict(requested)
         fields = set(requested.get("pool", ()))
         for role in HELD_OUT_ROLES:
@@ -195,7 +206,15 @@ def _prepare_cached(params, required, outputs, root, checkpoint):
             )
             predictions[role] = combined
 
-    if redraw is not None:
+    if tuning:
+        validation = predictions["validation"]
+        first = _tuning_rows(
+            validation[BATCH_PREFIX + "patient_id"], params["protocol"].get("seed", 0)
+        )
+        for role, rows in (("calibration", first), ("test", ~first)):
+            predictions[role] = {name: v[rows] for name, v in validation.items()}
+
+    elif redraw is not None:
         pool = predictions.pop("pool")
         calibration, test = _held_out_rows(
             pool[BATCH_PREFIX + "patient_id"], redraw, params["protocol"].get("seed", 0)
@@ -237,6 +256,7 @@ def _prepare_model_and_splits(
         cache_dir=dataset_cache,
         redraw=protocol.get("redraw"),
         seed=protocol.get("seed", 0),
+        tuning=protocol.get("tuning", False),
     )
     missing = set(required) - splits.keys()
     if missing:
@@ -330,6 +350,37 @@ def resolve_dataset_refs(params, dataset):
 HELD_OUT_ROLES = ("calibration", "test")
 
 
+def _tuning_rows(patient_ids, seed):
+    """The half of the validation part that tuning calibrates on."""
+    return calibration_rows(
+        patient_ids, seed=seed, index=0, calibration_fraction=0.5
+    )
+
+
+def _tuning_splits(parts, redraw, seed):
+    """Halve the validation part into calibration and test for choosing parameters."""
+    if redraw is None:
+        expected = 4  # train, validation, calibration, test
+    else:
+        expected = 4 if "calibrate_on" in redraw else 3  # ..., [source,] pool
+    if not isinstance(parts, (list, tuple)) or len(parts) != expected:
+        raise ValueError(
+            f"tuning needs a validation part after the training part: the split must "
+            f"return {expected} parts here"
+        )
+    train, validation = parts[0], parts[1]
+    for name, part in (("train", train), ("validation", validation)):
+        if not isinstance(part, SampleDataset) or len(part) == 0:
+            raise ValueError(f"{name} must be a nonempty SampleDataset")
+
+    first = _tuning_rows(_row_patients(validation), seed)
+    splits = {"train": train, "validation": validation}
+    for role, rows in (("calibration", first), ("test", ~first)):
+        splits[role] = validation.subset([int(i) for i in np.flatnonzero(rows)])
+
+    return splits
+
+
 def _row_patients(part):
     patient_ids = [None] * len(part)
     for patient, rows in part.patient_to_index.items():
@@ -402,7 +453,7 @@ def _redraw_splits(parts, redraw, seed):
 
 def load_splits(
     dataset_spec, task_spec, split_spec, *, schema=None, cache_dir=None,
-    redraw=None, seed=0,
+    redraw=None, seed=0, tuning=False,
 ):
     """Name three split outputs train/calibration/test, or four with validation second.
 
@@ -463,6 +514,8 @@ def load_splits(
         processors = {}
     parts = dataset.set_task(task, split=splitter, **processors)
 
+    if tuning:
+        return _tuning_splits(parts, redraw, seed)
     if redraw is not None:
         return _redraw_splits(parts, redraw, seed)
 
