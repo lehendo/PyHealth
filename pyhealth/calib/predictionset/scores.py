@@ -85,6 +85,19 @@ Supported score types:
       raw probability for k. The score is negative for a clear winner. The
       measure is deterministic: it uses no random draws.
 
+    - "topk" (the top-k sets of Angelopoulos, Bates, Malik, and Jordan 2021,
+      "Uncertainty Sets for Image Classifiers using Conformal Prediction",
+      Section 2 and Table 1): only the rank of a class counts. With
+      rank(x, k) the 1-indexed rank in descending probability order and
+      U ~ Uniform(0,1) drawn once per example::
+
+          S(x, k) = rank(x, k) - 1 + U
+
+      Without randomization (U = 1) the score is the rank itself, the
+      calibrated threshold is the paper's k* and every set is the k* most
+      probable classes. With randomization sets hold k* - 1 or k* classes and
+      coverage is exact rather than conservative, as in the paper's table.
+
 All scores are computed here in *nonconformity* convention (higher = less
 conforming, i.e. 1 minus a probability-like quantity) since that's the
 convention BaseConformal/LABEL/ClusterLabel use internally. A *conformity*
@@ -93,7 +106,7 @@ NeighborhoodLabel, which use the opposite sign convention internally; it is
 simply `1 - nonconformity`, preserving the same ranking of examples either
 way.
 
-Randomness. The randomized APS/RAPS/SAPS scores need per-example uniform draws.
+Randomness. The randomized APS/RAPS/SAPS/top-k scores need per-example uniform draws.
 Pass a :class:`RowStream` as ``rng`` to make those draws a deterministic
 function of (seed, row position), independent of batch size and of repeated
 passes (see :class:`RowStream`). A plain ``numpy`` ``Generator`` is still
@@ -115,7 +128,7 @@ __all__ = [
     "true_class_nc_scores",
 ]
 
-SUPPORTED_SCORE_TYPES = ("threshold", "aps", "raps", "saps", "margin")
+SUPPORTED_SCORE_TYPES = ("threshold", "aps", "raps", "saps", "margin", "topk")
 
 
 def _validate_score_type(score_type: str) -> None:
@@ -406,6 +419,27 @@ def _saps_all_class_nc_scores(
     return np.take_along_axis(sorted_scores, inverse_order, axis=1)
 
 
+def _topk_all_class_nc_scores(
+    y_prob: np.ndarray,
+    rng: "np.random.Generator | RowStream",
+    randomize: bool,
+    stream: str = "inf",
+) -> np.ndarray:
+    """Computes the top-k nonconformity score for every class, every row.
+
+    S(x, k) = rank(x, k) - 1 + U (Angelopoulos et al. 2021; see the module
+    docstring). Tied probabilities are ranked in random order, with the same
+    ordering routine as APS, RAPS and SAPS.
+
+    Returns:
+        Nonconformity scores of shape (N, K) in original class order.
+    """
+    order, u = _order_and_uniform(y_prob, rng, randomize, stream)
+    sorted_scores = np.arange(y_prob.shape[1]) + u  # rank - 1 + U, best first
+    inverse_order = np.argsort(order, axis=1)
+    return np.take_along_axis(sorted_scores, inverse_order, axis=1)
+
+
 def all_class_nc_scores(
     y_prob: np.ndarray,
     score_type: str = "threshold",
@@ -476,6 +510,8 @@ def all_class_nc_scores(
         rng = np.random.default_rng()
     if score_type == "aps":
         return _aps_all_class_nc_scores(y_prob, rng, randomize, stream)
+    if score_type == "topk":
+        return _topk_all_class_nc_scores(y_prob, rng, randomize, stream)
     if score_type == "raps":
         return _raps_all_class_nc_scores(
             y_prob,
