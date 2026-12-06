@@ -48,7 +48,8 @@ def run(evaluation: Evaluation, cache_dir: Path | None) -> Result:
 
     Requires a multiclass or binary model. Default density fitting uses all test inputs
     before prediction, without their labels, and requires ``embed=True``.
-    Supplied ``cal_weights`` bypass embedding extraction. Omit calibration/test
+    Each test point's own embedding sets its threshold (Tibshirani et al. 2019,
+    Corollary 1). Supplied ``cal_weights`` bypass embedding extraction and use one threshold. Omit calibration/test
     embeddings from options; CPBench computes them. Execution uses dataset order
     without feedback. See :ref:`cpbench-covariate-label` for options and examples.
 
@@ -133,22 +134,32 @@ def run(evaluation: Evaluation, cache_dir: Path | None) -> Result:
 
     predictor = params["method"]["class"](model, **params["method"].get("params", {}))
 
+    rows = None
     if calibration.get("cal_weights") is None:
         calibration["cal_embeddings"] = _extract_embeddings(
             model, splits["calibration"], batch_size
         )
 
+        # Every test point's own embedding sets its own threshold (Corollary 1 of
+        # Tibshirani et al. 2019); without them the method falls back to one threshold.
+        test_embeddings = _extract_embeddings(model, splits["test"], batch_size)
         if not has_source_density:
-            calibration["test_embeddings"] = _extract_embeddings(
-                model, splits["test"], batch_size
-            )
+            calibration["test_embeddings"] = test_embeddings
+
+        rows = _RowEmbeddings(test_embeddings, model.label_keys[0])
 
     predictor.calibrate(splits["calibration"], **calibration)
 
     predictor.eval()
     predictions = predict_classification_sets(
-        predictor, model, splits["test"], batch_size
+        predictor,
+        model,
+        splits["test"],
+        batch_size,
+        extra_inputs=rows,
     )
+    if rows is not None:
+        rows.finish()
 
     validate_multiclass_predictions(predictions, len(vocabulary))
     result = score_multiclass_predictions(
@@ -164,6 +175,34 @@ def run(evaluation: Evaluation, cache_dir: Path | None) -> Result:
         result = replace(result, artifact=path)
 
     return result
+
+
+class _RowEmbeddings:
+    """Hand out the next rows of the test embeddings, one batch at a time.
+
+    Batches arrive in dataset order (the protocol's ``order`` is ``dataset``), so the
+    rows of a batch are the next ones.
+    """
+
+    def __init__(self, embeddings, label_key):
+        self.embeddings = embeddings
+        self.label_key = label_key
+        self.position = 0
+
+    def __call__(self, batch):
+        count = len(batch[self.label_key])
+        rows = self.embeddings[self.position : self.position + count]
+        if len(rows) != count:
+            raise ValueError("fewer test embeddings than test samples")
+        self.position += count
+
+        return {"test_embeddings": rows}
+
+    def finish(self):
+        if self.position != len(self.embeddings):
+            raise ValueError(
+                f"{len(self.embeddings)} test embeddings but {self.position} test samples"
+            )
 
 
 def _extract_embeddings(model, dataset, batch_size):

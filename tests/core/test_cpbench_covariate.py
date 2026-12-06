@@ -79,8 +79,19 @@ def compare_native(test, ev):
     observed = []
     original = CovariateLabel.forward
 
+    weights_given = (
+        ev.params["method"]
+        .get("options", {})
+        .get("calibration_kwargs", {})
+        .get("cal_weights")
+        is not None
+    )
+
     def record(predictor, **features):
-        test.assertEqual(set(features), {"x"})
+        # Densities give every test point its own threshold; custom weights have none.
+        test.assertEqual(
+            set(features), {"x"} if weights_given else {"x", "test_embeddings"}
+        )
         output = original(predictor, **features)
         observed.append(output["y_predset"].detach().cpu().numpy().copy())
 
@@ -98,21 +109,26 @@ def compare_native(test, ev):
         calibration = copy.deepcopy(
             params["method"].get("options", {}).get("calibration_kwargs", {})
         )
+        test_rows = None
         if calibration.get("cal_weights") is None:
             calibration["cal_embeddings"] = native_embeddings(
                 model, splits["calibration"], 5
             )
+            test_rows = native_embeddings(model, splits["test"], 5)
             if params["method"]["params"].get("kde_cal") is None:
-                calibration["test_embeddings"] = native_embeddings(
-                    model, splits["test"], 5
-                )
+                calibration["test_embeddings"] = test_rows
 
         native.calibrate(splits["calibration"], **calibration)
 
         records = []
+        start = 0
         with torch.no_grad():
             for batch in get_dataloader(splits["test"], 5, shuffle=False):
-                output = native(x=batch["x"])
+                arguments = {}
+                if test_rows is not None:
+                    arguments["test_embeddings"] = test_rows[start : start + len(batch["x"])]
+                    start += len(batch["x"])
+                output = native(x=batch["x"], **arguments)
                 records.append(
                     {
                         "y_true": batch["label"].numpy(),
@@ -176,8 +192,10 @@ class TestCovariateAdapter(unittest.TestCase):
         ) as extract:
             compare_native(self, ev)
 
-        self.assertEqual(extract.call_count, 1)
-        self.assertEqual(len(extract.call_args.args[1]), 24)
+        # Calibration embeddings are not needed to fit densities, but the test
+        # embeddings still give each test point its own threshold.
+        self.assertEqual(extract.call_count, 2)
+        self.assertEqual([len(call.args[1]) for call in extract.call_args_list], [24, 12])
 
     def test_custom_weights_match_native_without_an_embedding_model(self):
         # FixedModel deliberately has no embedding output.
