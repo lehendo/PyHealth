@@ -9,6 +9,7 @@ import torch
 from pyhealth.benchmarks import Evaluation, Result
 from pyhealth.benchmarks.cpbench.shared.classification import (
     predict_classification_sets,
+    require_classification_model,
     score_multiclass_predictions,
     validate_label_encodings,
     validate_multiclass_predictions,
@@ -45,7 +46,7 @@ def required_model_outputs(evaluation):
 def run(evaluation: Evaluation, cache_dir: Path | None) -> Result:
     """Calibrate and score CovariateLabel using native density weighting.
 
-    Requires a multiclass model. Default density fitting uses all test inputs
+    Requires a multiclass or binary model. Default density fitting uses all test inputs
     before prediction, without their labels, and requires ``embed=True``.
     Supplied ``cal_weights`` bypass embedding extraction. Omit calibration/test
     embeddings from options; CPBench computes them. Execution uses dataset order
@@ -125,8 +126,7 @@ def run(evaluation: Evaluation, cache_dir: Path | None) -> Result:
         cache_dir=cache_dir,
     )
 
-    if model.mode != "multiclass":
-        raise ValueError("multiclass prediction requires a multiclass model")
+    require_classification_model(model)
 
     vocabulary = validate_label_encodings(model, splits)
     batch_size = params["protocol"].get("batch_size", 32)

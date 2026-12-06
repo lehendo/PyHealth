@@ -1,4 +1,4 @@
-"""Fixed calibration for multiclass prediction-set methods."""
+"""Fixed calibration for multiclass and binary prediction-set methods."""
 
 from copy import deepcopy
 from dataclasses import replace
@@ -7,6 +7,7 @@ from pathlib import Path
 from pyhealth.benchmarks import Evaluation, Result
 from pyhealth.benchmarks.cpbench.shared.classification import (
     predict_classification_sets,
+    require_classification_model,
     score_multiclass_predictions,
     validate_label_encodings,
     validate_multiclass_predictions,
@@ -45,7 +46,8 @@ def required_model_outputs(evaluation):
 def run(evaluation: Evaluation, cache_dir: Path | None) -> Result:
     """Calibrate and score multiclass prediction sets using native method arguments.
 
-    Requires a multiclass model and consistent label encodings. ``method.options``
+    Requires a multiclass or binary model and consistent label encodings.
+    A binary model is scored as two classes, columns for labels 0 and 1. ``method.options``
     accepts only ``calibration_kwargs``; LabelShift requires ``target_label_dist``
     in encoded class order. Execution uses dataset order without test feedback.
     See :ref:`cpbench-fixed-calibration` for complete evaluation examples.
@@ -113,8 +115,7 @@ def run(evaluation: Evaluation, cache_dir: Path | None) -> Result:
         cache_dir=cache_dir,
     )
 
-    if model.mode != "multiclass":
-        raise ValueError("multiclass prediction requires a multiclass model")
+    require_classification_model(model)
 
     vocabulary = validate_label_encodings(model, splits)
 
