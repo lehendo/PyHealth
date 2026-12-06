@@ -48,6 +48,7 @@ _SPEC_OPTIONAL = {
     "tables",
     "init_kwargs",
     "shift_axes",
+    "axis_sources",
     "num_workers",
     "description",
 }
@@ -79,6 +80,9 @@ class DatasetSpec:
             ``{cache_root}``, replaced by the resolved cache root.
         shift_axes: Shift axes the data supports, each mapped to the
             ``table.column`` it is derived from.
+        axis_sources: For each shift axis, where to read each patient's group:
+            the ``file`` under the root (``.gz`` optional), its ``patient_id``
+            column and the ``column`` holding the group.
         num_workers: Default worker count for dataset construction.
         description: Free-text note.
     """
@@ -92,6 +96,7 @@ class DatasetSpec:
     tables: Tuple[str, ...] = ()
     init_kwargs: Mapping[str, Any] = field(default_factory=dict)
     shift_axes: Mapping[str, str] = field(default_factory=dict)
+    axis_sources: Mapping[str, Mapping[str, str]] = field(default_factory=dict)
     num_workers: int = 4
     description: str = ""
 
@@ -136,6 +141,15 @@ def _build_spec(name: str, raw: Mapping[str, Any]) -> DatasetSpec:
         raise ValueError(f"dataset {name!r}: 'tables' given without 'tables_kwarg'")
     if raw.get("tables_kwarg") and not tables:
         raise ValueError(f"dataset {name!r}: 'tables_kwarg' given without 'tables'")
+    shift_axes = dict(raw.get("shift_axes") or {})
+    sources = dict(raw.get("axis_sources") or {})
+    for axis, source in sources.items():
+        if axis not in shift_axes:
+            raise ValueError(f"dataset {name!r}: axis_sources names {axis!r}, which is not a shift axis")
+        if not isinstance(source, Mapping) or set(source) != {"file", "patient_id", "column"}:
+            raise ValueError(
+                f"dataset {name!r}: axis_sources[{axis!r}] needs exactly file, patient_id and column"
+            )
     return DatasetSpec(
         name=name,
         dataset_class=str(raw["dataset_class"]),
@@ -145,7 +159,8 @@ def _build_spec(name: str, raw: Mapping[str, Any]) -> DatasetSpec:
         tables_kwarg=raw.get("tables_kwarg"),
         tables=tables,
         init_kwargs=dict(raw.get("init_kwargs") or {}),
-        shift_axes=dict(raw.get("shift_axes") or {}),
+        shift_axes=shift_axes,
+        axis_sources={axis: dict(src) for axis, src in sources.items()},
         num_workers=int(raw.get("num_workers", 4)),
         description=str(raw.get("description", "")),
     )

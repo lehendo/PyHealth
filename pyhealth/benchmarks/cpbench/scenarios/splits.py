@@ -1,0 +1,191 @@
+"""Deployment-shift scenarios: train and calibrate on some sites or periods, test on others.
+
+A random patient split makes calibration and test exchangeable, which is the one setting
+split conformal prediction guarantees. Real deployments shift: a new hospital, a later
+period. :class:`ShiftSplit` holds out whole groups of patients (hospitals, time periods,
+recording sites) as the test part, and splits the remaining patients at random into
+training and calibration. Calibration is then *source* data and the test part is
+*target* data, so the gap between nominal and observed coverage measures the shift.
+
+The groups come from a column of a registered dataset (its ``shift_axes``), looked up
+through the dataset registry, so the split's parameters name the dataset and axis and
+contain no file path: the same scenario has the same identity on every machine.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import logging
+import os
+from dataclasses import dataclass
+from functools import lru_cache
+from pathlib import Path
+from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
+
+import numpy as np
+import pandas as pd
+
+from pyhealth.datasets import Split
+
+from ..registry.datasets import get_spec, resolve_root
+
+logger = logging.getLogger(__name__)
+
+
+def _table_path(root: Path, relative: str) -> Path:
+    """The file, trying the name as given and with ``.gz`` added or removed."""
+    candidates = [root / relative]
+    candidates.append(
+        root / relative[:-3] if relative.endswith(".gz") else root / (relative + ".gz")
+    )
+    for candidate in candidates:
+        if candidate.is_file():
+            return candidate
+    raise FileNotFoundError(f"no table {relative!r} (or its .gz variant) under {root}")
+
+
+@lru_cache(maxsize=16)
+def _read_groups(path: str, patient_column: str, column: str) -> Dict[str, str]:
+    frame = pd.read_csv(path, usecols=[patient_column, column], dtype=str)
+    frame = frame.dropna(subset=[patient_column, column])
+    distinct = frame.groupby(patient_column)[column].nunique()
+    if (distinct > 1).any():
+        logger.warning(
+            "%d patients appear in more than one %s group in %s; their first group is used",
+            int((distinct > 1).sum()), column, path,
+        )
+    return frame.drop_duplicates(subset=[patient_column]).set_index(patient_column)[column].to_dict()
+
+
+def patient_groups(
+    dataset: str,
+    axis: str,
+    *,
+    roots: Optional[Mapping[str, os.PathLike]] = None,
+    specs=None,
+) -> Dict[str, str]:
+    """Group of every patient along a registered shift axis.
+
+    Args:
+        dataset: Registered dataset name.
+        axis: One of the dataset's ``shift_axes`` (for example ``"site"``).
+        roots: Optional dataset root overrides, as for the registry.
+        specs: Specs to use instead of the packaged registry.
+
+    Returns:
+        Mapping from patient id (a string) to group label (a string). A patient that
+        appears in several groups gets the first.
+
+    Raises:
+        ValueError: If the dataset does not declare the axis or its source.
+        DatasetRootError: If the dataset root cannot be resolved.
+    """
+    spec = get_spec(dataset, specs)
+    if axis not in spec.shift_axes:
+        raise ValueError(
+            f"dataset {dataset!r} has no shift axis {axis!r}; it declares {sorted(spec.shift_axes)}"
+        )
+    source = spec.axis_sources.get(axis)
+    if source is None:
+        raise ValueError(f"dataset {dataset!r} declares axis {axis!r} without a source to read")
+    path = _table_path(resolve_root(spec, roots), source["file"])
+    return dict(_read_groups(str(path), source["patient_id"], source["column"]))
+
+
+def available_groups(dataset: str, axis: str, **kwargs) -> Dict[str, int]:
+    """Group labels along an axis with their patient counts, in sorted order."""
+    counts: Dict[str, int] = {}
+    for group in patient_groups(dataset, axis, **kwargs).values():
+        counts[group] = counts.get(group, 0) + 1
+    return dict(sorted(counts.items()))
+
+
+@dataclass(frozen=True)
+class ShiftSplit(Split):
+    """Hold out whole groups as the test part; split the rest at random.
+
+    Parts are returned in the order ``set_task`` expects: training, calibration, test.
+    Patients with no group along the axis are left out of every part.
+
+    Attributes:
+        dataset: Registered dataset name.
+        axis: A shift axis the dataset declares.
+        test_groups: Group labels (strings) that form the test part.
+        ratios: Training and calibration shares of the remaining (source) patients.
+        seed: Seed of the random training/calibration assignment.
+
+    Examples:
+        >>> split = ShiftSplit("eicu", "site", ["59"], ratios=[0.75, 0.25], seed=1)
+        >>> split.to_dict()["kind"]
+        'shift'
+    """
+
+    dataset: str
+    axis: str
+    test_groups: Tuple[str, ...]
+    ratios: Tuple[float, float] = (0.75, 0.25)
+    seed: int = 0
+
+    def __post_init__(self) -> None:
+        groups = tuple(str(g) for g in self.test_groups)
+        if not groups or len(set(groups)) != len(groups):
+            raise ValueError("test_groups must be a nonempty list of distinct groups")
+        object.__setattr__(self, "test_groups", groups)
+        ratios = tuple(float(r) for r in self.ratios)
+        if len(ratios) != 2 or any(r <= 0 for r in ratios) or abs(sum(ratios) - 1) > 1e-9:
+            raise ValueError(f"ratios must be two positive values summing to 1, got {ratios}")
+        object.__setattr__(self, "ratios", ratios)
+        if isinstance(self.seed, bool) or not isinstance(self.seed, int):
+            raise ValueError(f"seed must be an integer, got {self.seed!r}")
+
+    def _groups(self) -> Dict[str, str]:
+        return patient_groups(self.dataset, self.axis)
+
+    def split_indices(self, patient_to_index: Mapping[str, Sequence[int]]) -> List[np.ndarray]:
+        groups = self._groups()
+        unknown = set(self.test_groups) - set(groups.values())
+        if unknown:
+            raise ValueError(
+                f"{sorted(unknown)} are not groups of {self.dataset}.{self.axis}; "
+                f"available: {sorted(set(groups.values()))}"
+            )
+        held_out = set(self.test_groups)
+        source: List[str] = []
+        target: List[str] = []
+        for patient in patient_to_index:
+            group = groups.get(str(patient))
+            if group is None:
+                continue
+            (target if group in held_out else source).append(patient)
+        if not source or not target:
+            raise ValueError(
+                f"the shift scenario leaves {len(source)} source and {len(target)} target patients; "
+                "both parts need patients"
+            )
+        source.sort(key=str)
+        order = np.random.default_rng(self.seed).permutation(len(source))
+        cut = min(max(int(round(self.ratios[0] * len(source))), 1), len(source) - 1)
+        train = [source[i] for i in order[:cut]]
+        calibration = [source[i] for i in order[cut:]]
+
+        def indices(patients: Sequence[str]) -> np.ndarray:
+            collected: List[int] = []
+            for patient in patients:
+                collected.extend(patient_to_index[patient])
+            return np.array(sorted(collected), dtype=np.int64)
+
+        return [indices(train), indices(calibration), indices(target)]
+
+    def to_dict(self) -> dict:
+        digest = hashlib.sha256(
+            "\n".join(f"{p}\t{g}" for p, g in sorted(self._groups().items())).encode()
+        ).hexdigest()
+        return {
+            "kind": "shift",
+            "dataset": self.dataset,
+            "axis": self.axis,
+            "test_groups": sorted(self.test_groups),
+            "ratios": list(self.ratios),
+            "seed": self.seed,
+            "groups_sha256": digest,
+        }
