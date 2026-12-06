@@ -37,7 +37,9 @@ class SyntheticDataset:
     groups=N adds a text ``group`` field (g0, g1, ...) that is not a model
     feature, standing in for demographic or site attributes. hard_group=g makes
     group g's observed labels independent of the features, a subgroup the model
-    cannot predict, which marginal calibration under-covers.
+    cannot predict, which marginal calibration under-covers. With
+    unseen_test_group=True every fifth test sample belongs to a group "g_new"
+    that no calibration sample has.
 
     Role prefixes make explicit SubjectSplit examples convenient. PatientSplit
     can instead assign any patients to parts using ratios and its own seed;
@@ -55,6 +57,7 @@ class SyntheticDataset:
         test_class=None,
         groups=None,
         hard_group=None,
+        unseen_test_group=False,
     ):
         rng = np.random.default_rng(seed)
         self.samples = []
@@ -84,6 +87,8 @@ class SyntheticDataset:
                 }
                 if groups:
                     sample["group"] = f"g{i % groups}"
+                if groups and unseen_test_group and role == "test" and i % 5 == 0:
+                    sample["group"] = "g_new"
                 self.samples.append(sample)
 
     def set_task(self, task, *, split, input_processors=None, output_processors=None):

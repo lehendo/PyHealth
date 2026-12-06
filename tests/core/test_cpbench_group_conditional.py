@@ -13,7 +13,7 @@ from pyhealth.benchmarks.cpbench import CPBench
 from pyhealth.benchmarks.cpbench.adapters import ADAPTERS, group_conditional
 from pyhealth.benchmarks.cpbench.shared.evaluation_preparation import prepare_evaluation
 from pyhealth.calib.predictionset import BaseConformal, GroupConditionalConformal
-from pyhealth.datasets import PatientSplit
+from pyhealth.datasets import PatientSplit, SubjectSplit
 from pyhealth.models import MLP
 
 METRICS = ("accuracy", "miscoverage_overall_ps", "set_size")
@@ -28,6 +28,7 @@ def make_evaluation(
     dataset_params=None,
     sizes=(60, 60, 30),
     options=None,
+    split=None,
 ):
     dataset = {"seed": 5, "mode": mode, "groups": 3}
     dataset.update(dataset_params or {})
@@ -48,7 +49,8 @@ def make_evaluation(
             },
             "metrics": list(METRICS),
             "protocol": {
-                "split": {
+                "split": split
+                or {
                     "class": PatientSplit,
                     "params": {"ratios": [0.4, 0.4, 0.2], "seed": 5},
                 },
@@ -181,6 +183,47 @@ class TestWhyGroupConditional(unittest.TestCase):
         for group, covered in conditional.items():
             self.assertGreaterEqual(covered, target - 0.07, f"{group}: {numbers}")
         self.assertLess(marginal["g1"], target - 0.15, f"g1 should be under-covered: {numbers}")
+
+
+def explicit_split(sizes):
+    """Train, calibration and test partitions that follow the synthetic roles."""
+    train, calibration, test = sizes
+    return {
+        "class": SubjectSplit,
+        "params": {
+            "subjects": [
+                [f"train-{i}" for i in range(train)],
+                [f"calibration-{i}" for i in range(calibration)],
+                [f"test-{i}" for i in range(test)],
+            ]
+        },
+    }
+
+
+class TestUnseenGroups(unittest.TestCase):
+    """Test rows from a group never calibrated fall back, and must be counted."""
+
+    def _evaluation(self):
+        return make_evaluation(
+            dataset_params={"unseen_test_group": True},
+            split=explicit_split((60, 60, 30)),
+        )
+
+    def test_unseen_group_rows_are_counted_and_warned_about(self):
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            result = run(self._evaluation())
+        self.assertEqual(result.status, "success", result.metadata)
+        # Every fifth of the 30 test samples (0, 5, ..., 25) is in g_new.
+        self.assertEqual(result.metadata["unseen_group_rows"], 6)
+        self.assertNotIn("g_new", result.metadata["group_thresholds"])
+        self.assertTrue(any("Unseen subgroup" in str(w.message) for w in caught))
+
+    def test_the_count_is_the_same_for_a_cached_run(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            result = run(self._evaluation(), cache_dir=Path(tmp))
+        self.assertEqual(result.status, "success", result.metadata)
+        self.assertEqual(result.metadata["unseen_group_rows"], 6)
 
 
 class TestFailureModes(unittest.TestCase):
