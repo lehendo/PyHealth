@@ -1,8 +1,8 @@
 """Wrapper for the coordinate descent ("QuickSearch") used by SCRIB.
 
 Implementation based on https://github.com/zlin7/scrib (``opt/QuickSearch``).
-See the SCRIB paper for the algorithm: Lin, Xiao, Glass, Westover, and Sun,
-AAAI 2022, https://arxiv.org/abs/2103.03945
+See the SCRIB paper for the algorithm: Lin, Glass, Westover, Xiao, and Sun,
+AAAI 2022, https://doi.org/10.1609/aaai.v36i7.20714
 """
 import numpy as np
 
