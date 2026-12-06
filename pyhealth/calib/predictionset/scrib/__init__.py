@@ -5,10 +5,12 @@ Implementation based on https://github.com/zlin7/scrib
 
 Paper:
 
-    Lin, Zhen, Cao Xiao, Lucas Glass, M. Brandon Westover, and Jimeng Sun.
+    Lin, Zhen, Lucas Glass, M. Brandon Westover, Cao Xiao, and Jimeng Sun.
     "SCRIB: Set-classifier with Class-specific Risk Bounds for Blackbox
-    Models." AAAI Conference on Artificial Intelligence (2022).
-    https://arxiv.org/abs/2103.03945
+    Models." AAAI Conference on Artificial Intelligence 36(7), 7497-7505
+    (2022). https://doi.org/10.1609/aaai.v36i7.20714
+    (preprint: https://arxiv.org/abs/2103.03945; the preprint lists the
+    authors in a different order)
 
 """
 

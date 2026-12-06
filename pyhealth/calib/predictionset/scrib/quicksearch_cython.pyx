@@ -1,6 +1,6 @@
 # Cython implementation of QuickSearch, the coordinate descent used by SCRIB
-# (Lin, Xiao, Glass, Westover, and Sun, AAAI 2022,
-# https://arxiv.org/abs/2103.03945). Based on
+# (Lin, Glass, Westover, Xiao, and Sun, AAAI 2022,
+# https://doi.org/10.1609/aaai.v36i7.20714). Based on
 # https://github.com/zlin7/scrib (opt/QuickSearch/QuickSearch_cython.pyx).
 #https://cython.readthedocs.io/en/latest/src/tutorial/numpy.html
 #https://cython-docs2.readthedocs.io/en/latest/src/tutorial/numpy.html
