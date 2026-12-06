@@ -26,13 +26,13 @@ from pyhealth.calib.predictionset.scores import (
     all_class_nc_scores,
     true_class_nc_scores,
 )
-from pyhealth.calib.utils import prepare_numpy_dataset
+from pyhealth.calib.utils import binary_to_two_columns, prepare_numpy_dataset
 
 __all__ = ["GroupConditionalConformal"]
 
 
 class GroupConditionalConformal(SetPredictor):
-    """Group-Conditional Conformal Prediction for Multiclass Classification.
+    """Group-Conditional Conformal Prediction for Multiclass and Binary Classification.
 
     Constructs prediction sets with guaranteed equalized coverage across
     demographic subgroups (e.g., race, sex, age, skin tone). Standard marginal
@@ -43,6 +43,9 @@ class GroupConditionalConformal(SetPredictor):
 
     .. math::
         P(Y \\in C(X) \\mid G = g) \\ge 1 - \\alpha_g, \\quad \\forall g \\in \\mathcal{G}
+
+    A binary model is treated as the two classes ``[1 - p, p]``; its predictions keep
+    their native form (the probability of the positive label) in the output.
 
     Papers:
         Lu, Charles, Andreanne Lemay, Ken Chang, Katharina Hobel, and
@@ -113,12 +116,12 @@ class GroupConditionalConformal(SetPredictor):
         saps_lambda: float = 0.1,
     ) -> None:
         super().__init__(model)
-        # SetPredictor keeps the original model's mode (binary models are
-        # wrapped as two-class views internally), so this still rejects them.
-        if self.mode is not None and self.mode != "multiclass":
+        # SetPredictor keeps the original model's mode; a binary model is wrapped as
+        # a two-class view internally, so it is handled like a two-class multiclass one.
+        if self.mode is not None and self.mode not in ("multiclass", "binary"):
             raise NotImplementedError(
-                f"GroupConditionalConformal only supports multiclass classification, "
-                f"got {self.mode}"
+                "GroupConditionalConformal supports multiclass and binary "
+                f"classification, got {self.mode}"
             )
         # Freeze model parameters and set eval mode
         if hasattr(self.model, "parameters"):
@@ -158,6 +161,15 @@ class GroupConditionalConformal(SetPredictor):
         self.calibrated: bool = False
         self.rng = RowStream(random_state)
         self._rng = self.rng
+
+    def _class_columns(self, y_prob):
+        """Probabilities over every class: a binary model's ``(N,)`` or ``(N, 1)``
+        probability of the positive label becomes the two columns ``[1 - p, p]``."""
+        if self.mode == "binary" and (
+            y_prob.ndim == 1 or (y_prob.ndim == 2 and y_prob.shape[1] == 1)
+        ):
+            return binary_to_two_columns(y_prob)
+        return y_prob
 
     def _get_alpha_for_group(self, group: Any) -> float:
         if isinstance(self.alpha, dict):
@@ -224,6 +236,7 @@ class GroupConditionalConformal(SetPredictor):
                 "Either cal_dataset or all of (scores, labels, groups) must be provided."
             )
 
+        y_prob = self._class_columns(y_prob)
         if y_prob.ndim != 2 or y_prob.shape[1] < 2:
             raise ValueError(
                 f"GroupConditionalConformal requires multiclass probabilities of "
@@ -298,6 +311,7 @@ class GroupConditionalConformal(SetPredictor):
                 if isinstance(y_prob_raw, Tensor)
                 else torch.from_numpy(y_prob_raw)
             )
+            y_prob = self._class_columns(y_prob)
             res: dict[str, Any] = {"y_prob": y_prob}
             for passthrough_k in ["logit", "loss", "y_true"]:
                 if passthrough_k in kwargs:

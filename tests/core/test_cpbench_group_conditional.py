@@ -233,10 +233,21 @@ class TestFailureModes(unittest.TestCase):
         self.assertEqual(result.status, "failed")
         self.assertIn("no field 'group'", str(result.metadata))
 
-    def test_a_binary_model_fails_instead_of_silently_running(self):
+    def test_a_binary_model_runs_over_its_two_classes(self):
         result = run(make_evaluation(mode="binary"))
-        self.assertEqual(result.status, "failed")
-        self.assertIn("multiclass", str(result.metadata).lower())
+        self.assertEqual(result.status, "success", result.metadata)
+        self.assertGreaterEqual(result.metrics["set_size"], 0.0)
+        self.assertLessEqual(result.metrics["set_size"], 2.0)
+        self.assertGreaterEqual(result.metrics["miscoverage_overall_ps"], 0.0)
+        self.assertLessEqual(result.metrics["miscoverage_overall_ps"], 1.0)
+        self.assertGreaterEqual(result.metrics["accuracy"], 0.0)
+
+    def test_a_binary_model_with_cached_outputs_matches_the_direct_run(self):
+        with tempfile.TemporaryDirectory() as directory:
+            cached = run(make_evaluation(mode="binary"), cache_dir=Path(directory))
+            direct = run(make_evaluation(mode="binary"))
+        self.assertEqual(cached.status, "success", cached.metadata)
+        self.assertEqual(cached.metrics, direct.metrics)
 
     def test_unknown_options_are_rejected(self):
         result = run(make_evaluation(options={"surprise": True}))
