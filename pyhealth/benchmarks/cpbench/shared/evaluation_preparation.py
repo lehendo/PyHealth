@@ -190,13 +190,10 @@ def _prepare_cached(params, required, outputs, root, checkpoint):
 
     if redraw is not None:
         pool = predictions.pop("pool")
-        calibration = calibration_rows(
-            pool[BATCH_PREFIX + "patient_id"],
-            seed=params["protocol"].get("seed", 0),
-            index=redraw["index"],
-            calibration_fraction=redraw["calibration_fraction"],
+        calibration, test = _held_out_rows(
+            pool[BATCH_PREFIX + "patient_id"], redraw, params["protocol"].get("seed", 0)
         )
-        for role, rows in (("calibration", calibration), ("test", ~calibration)):
+        for role, rows in (("calibration", calibration), ("test", test)):
             predictions[role] = {name: values[rows] for name, values in pool.items()}
 
     require_model_outputs(predictions, wanted_required, wanted_outputs)
@@ -316,6 +313,27 @@ def resolve_dataset_refs(params, dataset):
 HELD_OUT_ROLES = ("calibration", "test")
 
 
+def _held_out_rows(patient_ids, redraw, seed):
+    """Calibration and test rows of one re-draw of the pool.
+
+    The test part is what the calibration share leaves, whatever the budget, so
+    different budgets are scored on the same patients.
+    """
+    arguments = {
+        "seed": seed,
+        "index": redraw["index"],
+        "calibration_fraction": redraw["calibration_fraction"],
+    }
+    test = ~calibration_rows(patient_ids, **arguments)
+    calibration = calibration_rows(
+        patient_ids,
+        calibration_patients=redraw.get("calibration_patients"),
+        **arguments,
+    )
+
+    return calibration, test
+
+
 def _redraw_splits(parts, redraw, seed):
     """Name (train, pool) or (train, validation, pool) and divide the pool."""
     if not isinstance(parts, (list, tuple)) or len(parts) not in (2, 3):
@@ -335,13 +353,8 @@ def _redraw_splits(parts, redraw, seed):
         for row in rows:
             patient_ids[row] = patient
 
-    calibration = calibration_rows(
-        patient_ids,
-        seed=seed,
-        index=redraw["index"],
-        calibration_fraction=redraw["calibration_fraction"],
-    )
-    for role, rows in (("calibration", calibration), ("test", ~calibration)):
+    calibration, test = _held_out_rows(patient_ids, redraw, seed)
+    for role, rows in (("calibration", calibration), ("test", test)):
         splits[role] = pool.subset([int(i) for i in np.flatnonzero(rows)])
 
     return splits

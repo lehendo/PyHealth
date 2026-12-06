@@ -58,6 +58,10 @@ pool. Each re-draw assigns the pool's patients to calibration or test from the s
 the re-draw number. The model is trained once per seed and the pool's model outputs are
 computed once. The method's random state differs between re-draws.
 
+``calibration_patients: [50, 100, 200]`` adds a calibration budget sweep: every budget is
+its own cell, a smaller budget is a subset of a larger one, and all budgets of a re-draw
+are scored on the same test patients.
+
 In reports, each metric's re-draws are averaged within a seed first, so ``mean``,
 ``std`` and ``n`` are over seeds. ``draw_std`` is the spread over all re-draws, which
 includes calibration set variability, and ``n_draws`` counts them.
