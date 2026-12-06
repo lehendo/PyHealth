@@ -19,6 +19,11 @@ _ROW = "__cpbench_row__"
 _ROLE = "__cpbench_role__"
 _SAMPLE_HASH = "__cpbench_sample_hash__"
 
+# A requested output named ``batch:<key>`` is copied from the data batch
+# instead of the model. Group ids and other per-sample attributes use it,
+# so cached runs, which never reload the dataset, can still serve them.
+BATCH_PREFIX = "batch:"
+
 # --- Artifact files ---
 
 
@@ -179,6 +184,9 @@ def _validate_predictions(predictions, metadata):
             if not isinstance(name, str) or not name or "/" in name:
                 raise ValueError("model prediction field names must not contain '/'")
             values = np.asarray(values)
+            if name.startswith(BATCH_PREFIX):
+                _validate_batch_field(role, name, values)
+                continue
             if not np.issubdtype(values.dtype, np.number) and values.dtype != np.bool_:
                 raise ValueError(f"{role}.{name} must contain numeric encoded outputs")
             if not np.isfinite(values).all():
@@ -209,6 +217,27 @@ def _validate_predictions(predictions, metadata):
                     values.sum(axis=1), 1, atol=1e-5
                 ):
                     raise ValueError(f"{role}.y_prob rows must sum to one")
+
+
+def _validate_batch_field(role, name, values):
+    if len(name) == len(BATCH_PREFIX):
+        raise ValueError(f"{role}: a batch field needs a name after {BATCH_PREFIX!r}")
+    if values.dtype.kind not in "iufbU":
+        raise ValueError(
+            f"{role}.{name} must be numeric, boolean or text, got {values.dtype}"
+        )
+    if values.dtype.kind == "f" and not np.isfinite(values).all():
+        raise ValueError(f"{role}.{name} contains non-finite values")
+
+
+def _batch_values(batch, key):
+    if key not in batch:
+        raise ValueError(f"the data batch has no field {key!r}")
+    values = batch[key]
+    if isinstance(values, torch.Tensor):
+        return values.detach().cpu().numpy()
+
+    return np.asarray(values)
 
 
 def require_model_outputs(predictions, required, outputs):
@@ -256,9 +285,11 @@ def collect_model_predictions(model, splits, outputs, batch_size):
     label_key = model.label_keys[0]
     for role, requested in outputs.items():
         dataset = splits[role]
-        fields = set(requested) - {"y_true"}
+        wanted = set(requested) - {"y_true"}
+        fields = {name for name in wanted if not name.startswith(BATCH_PREFIX)}
+        batch_fields = wanted - fields
 
-        def predict_batch(batch, fields=fields):
+        def predict_batch(batch, fields=fields, batch_fields=batch_fields):
             features = {key: batch[key] for key in model.feature_keys}
             arguments = {"embed": True} if "embed" in fields else {}
             sample_hashes = _sample_hashes(features, len(batch[label_key]))
@@ -278,6 +309,10 @@ def collect_model_predictions(model, splits, outputs, batch_size):
                 "y_true": labels,
                 _SAMPLE_HASH: sample_hashes,
                 **{name: result[name].detach().cpu().numpy() for name in fields},
+                **{
+                    name: _batch_values(batch, name[len(BATCH_PREFIX) :])
+                    for name in batch_fields
+                },
             }
 
         predictions[role] = collect_predictions(dataset, batch_size, predict_batch)
@@ -350,17 +385,24 @@ def _merge_model_predictions(existing, produced):
 class _CachedDataset(Dataset):
     def __init__(self, role, outputs, label_key, vocabulary):
         self.role, self.outputs, self.label_key = role, outputs, label_key
+        self.batch_fields = [
+            name for name in outputs if name.startswith(BATCH_PREFIX)
+        ]
         self.output_processors = {label_key: SimpleNamespace(label_vocab=vocabulary)}
 
     def __len__(self):
         return len(self.outputs["y_true"])
 
     def __getitem__(self, index):
-        return {
+        item = {
             _ROLE: self.role,
             _ROW: torch.tensor(index),
             self.label_key: torch.as_tensor(self.outputs["y_true"][index]),
         }
+        for name in self.batch_fields:
+            item[name[len(BATCH_PREFIX) :]] = self.outputs[name][index]
+
+        return item
 
 
 class _CachedModel(torch.nn.Module):
@@ -400,6 +442,7 @@ class _CachedModel(torch.nn.Module):
             name: torch.as_tensor(array[rows]).to(self.device)
             for name, array in values.items()
             if (name != "embed" or embed)
+            and not name.startswith(BATCH_PREFIX)
             and (name != "y_true" or self.label_keys[0] in kwargs)
         }
 
