@@ -49,6 +49,20 @@ did not fix it, so a method added to PyHealth runs on every compatible dataset
 without any change here. A method with no ``alpha`` runs once per seed. Parameters
 a method does not accept raise instead of being ignored.
 
+Task parameters that name dataset files
+---------------------------------------
+
+Some tasks need a file that ships with the dataset; the PTB-XL tasks take the path of
+``scp_statements.csv``. A path differs between machines and would change the
+evaluation's identity, so a suite writes ``"@dataset.<attribute>"`` as the parameter's
+whole value and the harness reads that attribute once the dataset exists:
+
+.. code-block:: yaml
+
+    task:
+      class: pyhealth.tasks.PTBXLHeartbeatMI
+      params: {scp_statements_path: "@dataset.scp_statements_path"}
+
 Per-class levels
 ----------------
 
