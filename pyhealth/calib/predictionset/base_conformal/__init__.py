@@ -34,7 +34,8 @@ from pyhealth.calib.predictionset.scores import (
     all_class_nc_scores,
     true_class_nc_scores,
 )
-from pyhealth.calib.utils import prepare_numpy_dataset
+from pyhealth.calib.randomness import RowStream
+from pyhealth.calib.utils import normalize_alpha, prepare_numpy_dataset
 from pyhealth.models import BaseModel
 
 __all__ = ["BaseConformal"]
@@ -62,7 +63,9 @@ def _query_quantile(nc_scores: np.ndarray, alpha: float) -> float:
     """
     nc_scores = np.sort(nc_scores)
     N = len(nc_scores)
-    loc = int(np.ceil((1 - alpha) * (N + 1))) - 1  # 0-indexed
+    # The 1e-9 guards against products that land a hair above an integer
+    # (e.g. 941.0000000000001), which would round the rank up by one.
+    loc = int(np.ceil((1 - alpha) * (N + 1) - 1e-9)) - 1  # 0-indexed
     if loc >= N:
         return np.inf  # calibration set too small: include everything
     return float(nc_scores[loc])
@@ -235,11 +238,10 @@ class BaseConformal(SetPredictor):
         self.device = model.device
         self.debug = debug
         self.score_type = score_type
-        self.rng = np.random.default_rng(random_state)
+        self.rng = RowStream(random_state)
 
         # Store alpha
-        if not isinstance(alpha, float):
-            alpha = np.asarray(alpha)
+        alpha = normalize_alpha(alpha)
         self.alpha = alpha
 
         # Will be set during calibration

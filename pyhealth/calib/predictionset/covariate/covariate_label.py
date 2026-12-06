@@ -35,7 +35,8 @@ from pyhealth.calib.predictionset.scores import (
     all_class_conformity_scores,
     true_class_conformity_scores,
 )
-from pyhealth.calib.utils import prepare_numpy_dataset
+from pyhealth.calib.randomness import RowStream
+from pyhealth.calib.utils import normalize_alpha, prepare_numpy_dataset
 from pyhealth.datasets import get_dataloader
 from pyhealth.models import BaseModel
 
@@ -382,11 +383,10 @@ class CovariateLabel(SetPredictor):
         self.device = model.device
         self.debug = debug
         self.score_type = score_type
-        self.rng = np.random.default_rng(random_state)
+        self.rng = RowStream(random_state)
 
         # Store alpha
-        if not isinstance(alpha, float):
-            alpha = np.asarray(alpha)
+        alpha = normalize_alpha(alpha)
         self.alpha = alpha
 
         # Store density estimators

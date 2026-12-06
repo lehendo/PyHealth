@@ -38,11 +38,22 @@ convention BaseConformal/LABEL/ClusterLabel use internally. A *conformity*
 NeighborhoodLabel, which use the opposite sign convention internally; it is
 simply `1 - nonconformity`, preserving the same ranking of examples either
 way.
+
+Randomness. The randomized APS score needs per-example uniform draws. Pass a
+:class:`RowStream` as ``rng`` to make those draws a deterministic function of
+(seed, row position), independent of batch size and of repeated passes (see
+:class:`RowStream`). A plain ``numpy`` ``Generator`` is still accepted and
+behaves as before (stateful, order-dependent). Functions named
+``true_class_*`` are used while calibrating and draw from the ``"cal"``
+stream; ``all_class_*`` are used at inference and draw from ``"inf"``.
 """
 
 import numpy as np
 
+from pyhealth.calib.randomness import RowStream
+
 __all__ = [
+    "RowStream",
     "SUPPORTED_SCORE_TYPES",
     "all_class_conformity_scores",
     "all_class_nc_scores",
@@ -63,8 +74,9 @@ def _validate_score_type(score_type: str) -> None:
 
 def _aps_all_class_nc_scores(
     y_prob: np.ndarray,
-    rng: np.random.Generator,
+    rng: "np.random.Generator | RowStream",
     randomize: bool,
+    stream: str = "inf",
 ) -> np.ndarray:
     """Computes the APS nonconformity score for every class, every row.
 
@@ -87,11 +99,16 @@ def _aps_all_class_nc_scores(
     Returns:
         Nonconformity scores of shape (N, K); higher means less conforming.
     """
-    n = y_prob.shape[0]
+    n, num_classes = y_prob.shape
     # Ties in probability are broken randomly by perturbing the sort key
     # infinitesimally, per the APS paper's note that "label-ordering ties
     # should be broken randomly" when probabilities aren't all distinct.
-    tie_break = rng.uniform(0.0, 1e-12, size=y_prob.shape)
+    if isinstance(rng, RowStream):
+        draws = rng.draw(n, num_classes + 1, stream)
+        tie_break, u_draw = 1e-12 * draws[:, :num_classes], draws[:, num_classes:]
+    else:
+        tie_break = rng.uniform(0.0, 1e-12, size=y_prob.shape)
+        u_draw = None
     order = np.argsort(-(y_prob + tie_break), axis=1)  # descending, per row
     sorted_probs = np.take_along_axis(y_prob, order, axis=1)
     cumsum = np.cumsum(sorted_probs, axis=1)
@@ -100,7 +117,7 @@ def _aps_all_class_nc_scores(
     cumsum_excl_own = cumsum - sorted_probs
 
     if randomize:
-        u = rng.uniform(0.0, 1.0, size=(n, 1))
+        u = u_draw if u_draw is not None else rng.uniform(0.0, 1.0, size=(n, 1))
     else:
         u = np.ones((n, 1))
 
@@ -115,8 +132,9 @@ def _aps_all_class_nc_scores(
 def all_class_nc_scores(
     y_prob: np.ndarray,
     score_type: str = "threshold",
-    rng: np.random.Generator | None = None,
+    rng: "np.random.Generator | RowStream | None" = None,
     randomize: bool = True,
+    stream: str = "inf",
 ) -> np.ndarray:
     """Nonconformity score (higher = less conforming) for every class.
 
@@ -151,14 +169,15 @@ def all_class_nc_scores(
     # score_type == "aps"
     if rng is None:
         rng = np.random.default_rng()
-    return _aps_all_class_nc_scores(y_prob, rng, randomize)
+    return _aps_all_class_nc_scores(y_prob, rng, randomize, stream)
 
 
 def all_class_conformity_scores(
     y_prob: np.ndarray,
     score_type: str = "threshold",
-    rng: np.random.Generator | None = None,
+    rng: "np.random.Generator | RowStream | None" = None,
     randomize: bool = True,
+    stream: str = "inf",
 ) -> np.ndarray:
     """Conformity score (higher = more conforming) for every class.
 
@@ -175,7 +194,7 @@ def all_class_conformity_scores(
         array([[0.7, 0.2, 0.1],
                [0.3, 0.5, 0.2]])
     """
-    return 1.0 - all_class_nc_scores(y_prob, score_type, rng, randomize)
+    return 1.0 - all_class_nc_scores(y_prob, score_type, rng, randomize, stream)
 
 
 def true_class_nc_scores(
@@ -196,7 +215,7 @@ def true_class_nc_scores(
         >>> true_class_nc_scores(y_prob, y_true, score_type="threshold")
         array([0.3, 0.5])
     """
-    scores = all_class_nc_scores(y_prob, score_type, rng, randomize)
+    scores = all_class_nc_scores(y_prob, score_type, rng, randomize, stream="cal")
     n = len(y_true)
     return scores[np.arange(n), y_true]
 

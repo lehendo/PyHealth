@@ -8,6 +8,22 @@ for each cluster, enabling cluster-aware prediction sets.
 
 This serves as a baseline approach for future personalized/dynamic conformal
 prediction methods that use patient similarity for calibration set construction.
+
+Provenance: this exact method (K-means on model embeddings, one threshold per
+cluster, test points use the nearest cluster's threshold) has no single source
+paper; it is a PyHealth design. It is a Mondrian inductive conformal predictor
+whose categories are K-means clusters; the theory is Vovk, "Conditional
+validity of inductive conformal predictors", ACML 2012,
+https://arxiv.org/abs/1209.2673. Closely related published methods:
+
+    - Ding, Tiffany, Anastasios N. Angelopoulos, Stephen Bates, Michael I.
+      Jordan, and Ryan J. Tibshirani. "Class-Conditional Conformal Prediction
+      With Many Classes." NeurIPS 2023. https://arxiv.org/abs/2306.09335
+      (clusters *classes* by score distribution, then calibrates per cluster).
+    - The feature-clustering variant (CCP-FC) of cluster-conditioned conformal
+      prediction for drug-target interaction, https://arxiv.org/abs/2505.18890
+      (K-means on input features, with the calibration set split so that
+      clustering and quantile estimation use disjoint samples).
 """
 
 from typing import Dict, Optional, Union
@@ -24,7 +40,12 @@ from pyhealth.calib.predictionset.scores import (
     all_class_nc_scores,
     true_class_nc_scores,
 )
-from pyhealth.calib.utils import extract_embeddings, prepare_numpy_dataset
+from pyhealth.calib.randomness import RowStream
+from pyhealth.calib.utils import (
+    extract_embeddings,
+    normalize_alpha,
+    prepare_numpy_dataset,
+)
 from pyhealth.models import BaseModel
 
 __all__ = ["ClusterLabel"]
@@ -145,8 +166,7 @@ class ClusterLabel(SetPredictor):
         self.score_type = score_type
 
         # Store alpha
-        if not isinstance(alpha, float):
-            alpha = np.asarray(alpha)
+        alpha = normalize_alpha(alpha)
         self.alpha = alpha
 
         # Store clustering parameters
@@ -156,7 +176,7 @@ class ClusterLabel(SetPredictor):
             )
         self.n_clusters = n_clusters
         self.random_state = random_state
-        self.rng = np.random.default_rng(random_state)
+        self.rng = RowStream(random_state)
 
         # Will be set during calibration
         self.kmeans_model = None

@@ -18,6 +18,7 @@ from pyhealth.calib.predictionset.scores import (
     all_class_conformity_scores,
     true_class_conformity_scores,
 )
+from pyhealth.calib.randomness import RowStream
 from pyhealth.calib.utils import extract_embeddings, prepare_numpy_dataset
 from pyhealth.models import BaseModel
 
@@ -30,7 +31,13 @@ class NeighborhoodLabel(SetPredictor):
     Reference:
         Ghosh, S., Belkhouja, T., Yan, Y., & Doppa, J. R. (2023).
         Improving Uncertainty Quantification of Deep Classifiers via
-        Neighborhood Conformal Prediction. https://arxiv.org/abs/2303.10694
+        Neighborhood Conformal Prediction: Novel Algorithm and Theoretical
+        Analysis. AAAI Conference on Artificial Intelligence (2023).
+        https://arxiv.org/abs/2303.10694
+
+        NCP builds on localized conformal prediction: Guan, Leying.
+        "Localized Conformal Prediction: A Generalized Inference Framework
+        to Conformal Prediction." https://arxiv.org/abs/2106.08460
 
     Note:
         This implements the paper's NCP calibration with marginal coverage
@@ -139,7 +146,7 @@ class NeighborhoodLabel(SetPredictor):
         self.device = model.device
         self.debug = debug
         self.score_type = score_type
-        self.rng = np.random.default_rng(random_state)
+        self.rng = RowStream(random_state)
 
         if not (0.0 < alpha < 1.0):
             raise ValueError(f"alpha must be in (0, 1), got {alpha!r}")

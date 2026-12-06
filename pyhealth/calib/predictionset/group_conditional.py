@@ -4,7 +4,7 @@ Contributor: Ibrahim Rabiu (GitHub: @alhibb, alhibb01@gmail.com)
 Paper: Lu, Charles, Andreanne Lemay, Ken Chang, Katharina Hobel, and
     Jayashree Kalpathy-Cramer. "Fair Conformal Predictors for Applications
     in Medical Imaging." AAAI Conference on Artificial Intelligence (2022).
-Paper link: https://arxiv.org/abs/2109.02058
+Paper link: https://arxiv.org/abs/2109.04392
 
 Constructs prediction sets with guaranteed equalized coverage across
 demographic subgroups (e.g., race, sex, age, skin tone) by computing
@@ -19,6 +19,8 @@ import torch
 from torch import Tensor
 
 from pyhealth.calib.base_classes import SetPredictor
+from pyhealth.calib.predictionset.base_conformal import _query_quantile
+from pyhealth.calib.randomness import RowStream
 from pyhealth.calib.predictionset.scores import (
     SUPPORTED_SCORE_TYPES,
     all_class_nc_scores,
@@ -27,23 +29,6 @@ from pyhealth.calib.predictionset.scores import (
 from pyhealth.calib.utils import prepare_numpy_dataset
 
 __all__ = ["GroupConditionalConformal"]
-
-
-def _query_quantile(nc_scores: np.ndarray, alpha: float) -> float:
-    """Compute the conformal quantile threshold on nonconformity scores.
-
-    Implements the standard split conformal quantile:
-        q = ceil((1 - alpha) * (N + 1)) - 1 (0-indexed).
-
-    Returns +inf when the calibration set is too small (N < 1/alpha - 1),
-    meaning all classes are included to preserve coverage.
-    """
-    nc_scores = np.sort(nc_scores)
-    n = len(nc_scores)
-    loc = int(np.ceil((1.0 - alpha) * (n + 1))) - 1
-    if loc >= n:
-        return float(np.inf)
-    return float(nc_scores[loc])
 
 
 class GroupConditionalConformal(SetPredictor):
@@ -153,7 +138,8 @@ class GroupConditionalConformal(SetPredictor):
         self.q_hat: dict[Any, float] = {}
         self.q_hat_marginal: float = float("inf")
         self.calibrated: bool = False
-        self._rng = np.random.default_rng(random_state)
+        self.rng = RowStream(random_state)
+        self._rng = self.rng
 
     @property
     def mode(self) -> str | None:
