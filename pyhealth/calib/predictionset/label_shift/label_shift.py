@@ -285,6 +285,7 @@ class LabelShift(BaseConformal):
         debug: bool = False,
         raps_lambda: float = 0.1,
         raps_kreg: int = 1,
+        saps_lambda: float = 0.1,
         **kwargs,
     ) -> None:
         if not isinstance(alpha, (float, np.floating)) or not 0.0 < alpha < 1.0:
@@ -301,6 +302,7 @@ class LabelShift(BaseConformal):
             debug=debug,
             raps_lambda=raps_lambda,
             raps_kreg=raps_kreg,
+            saps_lambda=saps_lambda,
             **kwargs,
         )
         self.alpha = float(alpha)
@@ -388,6 +390,7 @@ class LabelShift(BaseConformal):
             rng=self.rng,
             raps_lambda=self.raps_lambda,
             raps_kreg=self.raps_kreg,
+            saps_lambda=self.saps_lambda,
         )
 
         thresholds, label_ratios = _compute_label_shift_thresholds(

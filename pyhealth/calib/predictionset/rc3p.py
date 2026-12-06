@@ -183,6 +183,7 @@ class RC3P(LABEL):
         debug=False,
         raps_lambda: float = 0.1,
         raps_kreg: int = 1,
+        saps_lambda: float = 0.1,
         **kwargs,
     ) -> None:
         # RC3P needs a single scalar alpha, unlike LABEL which also
@@ -202,6 +203,7 @@ class RC3P(LABEL):
             debug=debug,
             raps_lambda=raps_lambda,
             raps_kreg=raps_kreg,
+            saps_lambda=saps_lambda,
             **kwargs,
         )
         self.rank_fraction = rank_fraction
@@ -279,6 +281,7 @@ class RC3P(LABEL):
             rng=self.rng,
             raps_lambda=self.raps_lambda,
             raps_kreg=self.raps_kreg,
+            saps_lambda=self.saps_lambda,
         )
         thresholds = np.full(num_classes, np.inf, dtype=np.float64)
         for y in range(num_classes):

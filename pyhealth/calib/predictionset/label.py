@@ -69,6 +69,10 @@ class LABEL(SetPredictor):
     :param raps_kreg: Ranks above k_reg are penalized for
         score_type="raps"; default 1. Ignored for other score types.
     :type raps_kreg: int
+    :param saps_lambda: Ranking-weight hyperparameter for
+        score_type="saps" (Huang et al. 2024). Ignored for other
+        score types, defaults to 0.1
+    :type saps_lambda: float
 
     Examples:
         >>> from pyhealth.datasets import ISRUCDataset, split_by_patient, get_dataloader
@@ -111,6 +115,7 @@ class LABEL(SetPredictor):
         debug=False,
         raps_lambda: float = 0.1,
         raps_kreg: int = 1,
+        saps_lambda: float = 0.1,
         **kwargs,
     ) -> None:
         super().__init__(model, **kwargs)
@@ -129,6 +134,7 @@ class LABEL(SetPredictor):
         self.score_type = score_type
         self.raps_lambda = raps_lambda
         self.raps_kreg = raps_kreg
+        self.saps_lambda = saps_lambda
         self.rng = RowStream(random_state)
 
         alpha = normalize_alpha(alpha)
@@ -158,6 +164,7 @@ class LABEL(SetPredictor):
             rng=self.rng,
             raps_lambda=self.raps_lambda,
             raps_kreg=self.raps_kreg,
+            saps_lambda=self.saps_lambda,
         )
         if isinstance(self.alpha, float):
             t = _query_quantile(nc_scores, self.alpha)
@@ -184,6 +191,7 @@ class LABEL(SetPredictor):
             rng=self.rng,
             raps_lambda=self.raps_lambda,
             raps_kreg=self.raps_kreg,
+            saps_lambda=self.saps_lambda,
         )
         nc_scores = torch.as_tensor(
             nc_scores, device=pred["y_prob"].device, dtype=pred["y_prob"].dtype

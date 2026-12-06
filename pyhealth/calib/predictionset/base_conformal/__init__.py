@@ -163,14 +163,22 @@ class BaseConformal(SetPredictor):
               and ``raps_kreg`` (default 1). See
               :mod:`pyhealth.calib.predictionset.scores` for the exact
               formula.
-        random_state: Optional int seed for the RNG used by score_type="aps"
-            and score_type="raps" (the U ~ Uniform(0,1) draws and the rank
+            - "saps": Sorted Adaptive Prediction Sets (Huang et al. 2024).
+              Keeps only the maximum predicted probability and the label
+              ranking, with ranking weight ``saps_lambda`` (default 0.1).
+              See :mod:`pyhealth.calib.predictionset.scores` for the exact
+              formula.
+        random_state: Optional int seed for the RNG used by score_type="aps",
+            "raps" and "saps" (the U ~ Uniform(0,1) draws and the rank
             tie-breaking). Ignored for score_type="threshold".
         debug: Whether to use debug mode (processes fewer samples)
         raps_lambda: Penalty weight for score_type="raps" (Angelopoulos
             et al. 2021); default 0.1. Ignored for other score types.
         raps_kreg: Ranks above k_reg are penalized for score_type="raps";
             default 1. Ignored for other score types.
+        saps_lambda: Ranking-weight hyperparameter for
+            score_type="saps" (Huang et al. 2024). Ignored for other
+            score types. Default 0.1.
 
     Examples:
         >>> from pyhealth.datasets import ISRUCDataset, split_by_patient
@@ -227,6 +235,7 @@ class BaseConformal(SetPredictor):
         debug: bool = False,
         raps_lambda: float = 0.1,
         raps_kreg: int = 1,
+        saps_lambda: float = 0.1,
         **kwargs,
     ) -> None:
         super().__init__(model, **kwargs)
@@ -252,6 +261,7 @@ class BaseConformal(SetPredictor):
         self.score_type = score_type
         self.raps_lambda = raps_lambda
         self.raps_kreg = raps_kreg
+        self.saps_lambda = saps_lambda
         self.rng = RowStream(random_state)
 
         # Store alpha
@@ -280,6 +290,7 @@ class BaseConformal(SetPredictor):
             rng=self.rng,
             raps_lambda=self.raps_lambda,
             raps_kreg=self.raps_kreg,
+            saps_lambda=self.saps_lambda,
         )
 
     def calibrate(self, cal_dataset: IterableDataset):
@@ -357,6 +368,7 @@ class BaseConformal(SetPredictor):
             rng=self.rng,
             raps_lambda=self.raps_lambda,
             raps_kreg=self.raps_kreg,
+            saps_lambda=self.saps_lambda,
         )
         nc_scores = torch.as_tensor(
             nc_scores, device=pred["y_prob"].device, dtype=pred["y_prob"].dtype

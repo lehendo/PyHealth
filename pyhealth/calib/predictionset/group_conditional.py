@@ -73,6 +73,9 @@ class GroupConditionalConformal(SetPredictor):
             et al. 2021); default 0.1. Ignored for other score types.
         raps_kreg: Ranks above k_reg are penalized for score_type="raps";
             default 1. Ignored for other score types.
+        saps_lambda: Ranking-weight hyperparameter for
+            score_type="saps" (Huang et al. 2024). Ignored for other
+            score types. Default 0.1.
 
     Examples:
         >>> import torch
@@ -107,6 +110,7 @@ class GroupConditionalConformal(SetPredictor):
         debug: bool = False,
         raps_lambda: float = 0.1,
         raps_kreg: int = 1,
+        saps_lambda: float = 0.1,
     ) -> None:
         super().__init__(model)
         # SetPredictor keeps the original model's mode (binary models are
@@ -147,6 +151,7 @@ class GroupConditionalConformal(SetPredictor):
         self.debug = debug
         self.raps_lambda = raps_lambda
         self.raps_kreg = raps_kreg
+        self.saps_lambda = saps_lambda
 
         self.q_hat: dict[Any, float] = {}
         self.q_hat_marginal: float = float("inf")
@@ -243,6 +248,7 @@ class GroupConditionalConformal(SetPredictor):
             rng=self._rng,
             raps_lambda=self.raps_lambda,
             raps_kreg=self.raps_kreg,
+            saps_lambda=self.saps_lambda,
         )
 
         # Fallback marginal threshold across all groups
@@ -340,6 +346,7 @@ class GroupConditionalConformal(SetPredictor):
             rng=self._rng,
             raps_lambda=self.raps_lambda,
             raps_kreg=self.raps_kreg,
+            saps_lambda=self.saps_lambda,
         )
 
         # Include class k if nc_score <= q_g

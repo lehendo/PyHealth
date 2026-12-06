@@ -395,6 +395,7 @@ class CovariateLabel(SetPredictor):
         debug: bool = False,
         raps_lambda: float = 0.1,
         raps_kreg: int = 1,
+        saps_lambda: float = 0.1,
         **kwargs,
     ) -> None:
         super().__init__(model, **kwargs)
@@ -420,6 +421,7 @@ class CovariateLabel(SetPredictor):
         self.score_type = score_type
         self.raps_lambda = raps_lambda
         self.raps_kreg = raps_kreg
+        self.saps_lambda = saps_lambda
         self.rng = RowStream(random_state)
 
         # Store alpha
@@ -565,6 +567,7 @@ class CovariateLabel(SetPredictor):
             rng=self.rng,
             raps_lambda=self.raps_lambda,
             raps_kreg=self.raps_kreg,
+            saps_lambda=self.saps_lambda,
         )
 
         # Keep the raw calibration scores/weights so forward() can, when
@@ -652,6 +655,7 @@ class CovariateLabel(SetPredictor):
             rng=self.rng,
             raps_lambda=self.raps_lambda,
             raps_kreg=self.raps_kreg,
+            saps_lambda=self.saps_lambda,
         )
         N, K = conformity_scores.shape
 
