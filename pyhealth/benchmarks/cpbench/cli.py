@@ -79,7 +79,9 @@ def _command_check(arguments) -> int:
     cells = {run.cell_key for run in runs}
     print(
         f"suite {suite.name!r}: {len(runs)} runs in {len(cells)} cells "
-        f"({len(suite.seeds)} seeds, alphas {list(suite.alphas)})"
+        f"({len(suite.seeds)} seeds"
+        + ("" if suite.redraws is None else f" x {suite.redraws.count} re-draws")
+        + f", alphas {list(suite.alphas)})"
     )
     for entry in suite.datasets:
         count = sum(1 for run in runs if run.cell["dataset"] == entry.name and run.cell["profile"] == entry.profile)

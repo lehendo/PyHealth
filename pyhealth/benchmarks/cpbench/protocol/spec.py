@@ -27,7 +27,7 @@ from ..registry.datasets import PROFILES, _UniqueKeyLoader
 
 _SUITE_KEYS = {
     "name", "description", "seeds", "alphas", "split", "batch_size", "device",
-    "metrics", "methods", "datasets",
+    "metrics", "methods", "datasets", "redraws",
 }
 _SUITE_REQUIRED = {"name", "seeds", "alphas", "metrics", "methods", "datasets"}
 
@@ -73,6 +73,14 @@ class SplitSpec:
 
 
 @dataclass(frozen=True)
+class RedrawSpec:
+    """Calibration/test re-draws per seed: how many, and the calibration share."""
+
+    count: int
+    calibration_fraction: float = 0.5
+
+
+@dataclass(frozen=True)
 class SuiteSpec:
     name: str
     seeds: Tuple[int, ...]
@@ -84,6 +92,7 @@ class SuiteSpec:
     batch_size: int = 32
     device: str = "cpu"
     description: str = ""
+    redraws: Optional[RedrawSpec] = None
 
 
 def default_suite_path(name: str = "smoke") -> Path:
@@ -201,10 +210,20 @@ def parse_suite(document: Mapping) -> SuiteSpec:
     if split_params is not None and not isinstance(split_params, Mapping):
         raise ValueError("suite split: params must be a mapping")
     ratios = tuple(float(r) for r in split_raw.get("ratios", SplitSpec().ratios))
+    redraws = _redraws(document.get("redraws"))
+    # With re-draws the last part is the held-out pool that calibration and test share.
+    lengths = (3, 4) if redraws is None else (2, 3)
+    if redraws is not None and split_params is None and "ratios" not in split_raw:
+        raise ValueError(
+            "suite split: with redraws give ratios as (train, pool) or (train, validation, pool)"
+        )
     if split_params is None and (
-        len(ratios) not in (3, 4) or any(r <= 0 for r in ratios) or abs(sum(ratios) - 1) > 1e-9
+        len(ratios) not in lengths or any(r <= 0 for r in ratios) or abs(sum(ratios) - 1) > 1e-9
     ):
-        raise ValueError(f"suite split: ratios must be 3 or 4 positive values summing to 1, got {ratios}")
+        raise ValueError(
+            f"suite split: ratios must be {lengths[0]} or {lengths[1]} positive values "
+            f"summing to 1, got {ratios}"
+        )
     split = SplitSpec(
         _dotted(split_raw.get("class", SplitSpec().cls), "suite split"),
         ratios,
@@ -225,7 +244,21 @@ def parse_suite(document: Mapping) -> SuiteSpec:
         batch_size=batch_size,
         device=str(document.get("device", "cpu")),
         description=str(document.get("description", "")),
+        redraws=redraws,
     )
+
+
+def _redraws(raw) -> Optional[RedrawSpec]:
+    if raw is None:
+        return None
+    _only(raw, {"count", "calibration_fraction"}, {"count"}, "suite redraws")
+    count = raw["count"]
+    if isinstance(count, bool) or not isinstance(count, int) or not 1 <= count <= 10_000:
+        raise ValueError(f"suite redraws: count must be an integer in [1, 10000], got {count!r}")
+    fraction = float(raw.get("calibration_fraction", 0.5))
+    if not 0.0 < fraction < 1.0:
+        raise ValueError(f"suite redraws: calibration_fraction must be in (0, 1), got {fraction}")
+    return RedrawSpec(count, fraction)
 
 
 def load_suite(path: Optional[os.PathLike] = None) -> SuiteSpec:

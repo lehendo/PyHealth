@@ -143,9 +143,19 @@ def _component(value, name, extra_keys=()):
 
 
 def _validate_protocol(
-    *, split, seed=0, batch_size=32, device="cpu", order="dataset", feedback="none"
+    *, split, seed=0, batch_size=32, device="cpu", order="dataset", feedback="none",
+    redraw=None,
 ):
     _component(split, "protocol.split")
+
+    if redraw is not None:
+        if not isinstance(redraw, Mapping) or set(redraw) != {"index", "calibration_fraction"}:
+            raise ValueError("protocol.redraw needs exactly index and calibration_fraction")
+        index, fraction = redraw["index"], redraw["calibration_fraction"]
+        if isinstance(index, bool) or not isinstance(index, int) or index < 0:
+            raise ValueError("protocol.redraw.index must be a non-negative integer")
+        if not isinstance(fraction, float) or not 0.0 < fraction < 1.0:
+            raise ValueError("protocol.redraw.calibration_fraction must be in (0, 1)")
 
     if isinstance(seed, bool) or not isinstance(seed, int) or not 0 <= seed < 2**32:
         raise ValueError("protocol.seed must be an integer in [0, 2**32)")

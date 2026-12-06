@@ -30,11 +30,13 @@ class Run:
         cell: What the repetitions of this run have in common: dataset, profile,
             task, model, method and alpha. Runs that differ only in seed share a cell.
         seed: The repetition's seed.
+        redraw: The calibration/test re-draw within the seed, or None without re-draws.
     """
 
     evaluation: Evaluation
     cell: Mapping[str, Any]
     seed: int
+    redraw: Optional[int] = None
 
     @property
     def cell_key(self) -> Tuple[Tuple[str, Any], ...]:
@@ -150,7 +152,22 @@ def expand(
                         "method": method.name,
                         "alpha": alpha,
                     }
-                    for seed in suite.seeds:
+                    draws = (
+                        (None,) if suite.redraws is None else range(suite.redraws.count)
+                    )
+                    for seed, draw in ((s, d) for s in suite.seeds for d in draws):
+                        # Method randomness differs between re-draws; training does not.
+                        method_seed = seed if draw is None else seed * 10_000 + draw
+                        redraw_block = (
+                            {}
+                            if draw is None
+                            else {
+                                "redraw": {
+                                    "index": draw,
+                                    "calibration_fraction": suite.redraws.calibration_fraction,
+                                }
+                            }
+                        )
                         evaluation = Evaluation(
                             {
                                 "dataset": dict(block),
@@ -158,7 +175,7 @@ def expand(
                                 "model": model_block,
                                 "method": {
                                     "class": method_class,
-                                    "params": method_parameters(method, method_class, alpha, seed),
+                                    "params": method_parameters(method, method_class, alpha, method_seed),
                                     "options": {"calibration_kwargs": {}, **dict(method.options)},
                                 },
                                 "metrics": list(suite.metrics),
@@ -172,6 +189,7 @@ def expand(
                                         ),
                                     },
                                     "seed": seed,
+                                    **redraw_block,
                                     "batch_size": suite.batch_size,
                                     "device": suite.device,
                                     "order": "dataset",
@@ -179,7 +197,7 @@ def expand(
                                 },
                             }
                         )
-                        runs.append(Run(evaluation, dict(cell), seed))
+                        runs.append(Run(evaluation, dict(cell), seed, draw))
     ids = [run.evaluation.id for run in runs]
     if len(set(ids)) != len(ids):
         raise ValueError("the suite expands to duplicate evaluations")
