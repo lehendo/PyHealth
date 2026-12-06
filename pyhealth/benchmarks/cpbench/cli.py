@@ -4,6 +4,7 @@ Commands::
 
     list-datasets                        the registered datasets
     check  --suite S                     are the data roots there, and what would run?
+    compat --suite S --out DIR           which methods run on which dataset and model?
     run    --suite S --out DIR           run (or resume) a suite, writing one record per run
     report --suite S --out DIR [--also]  aggregate records into summary and manifest
 
@@ -25,6 +26,7 @@ import sys
 from pathlib import Path
 from typing import List, Optional, Sequence
 
+from .protocol.compat import format_matrix, run_compat
 from .protocol import (
     default_suite_path,
     expand,
@@ -85,10 +87,7 @@ def _command_check(arguments) -> int:
     return 1 if problems else 0
 
 
-def _command_run(arguments) -> int:
-    _environment(arguments)
-    suite = _load(arguments.suite)
-    shard = parse_shard(arguments.shard)
+def _require_cache(arguments) -> Optional[str]:
     cache = arguments.cache or os.environ.get(CACHE_ENV)
     if not cache:
         print(
@@ -96,6 +95,33 @@ def _command_run(arguments) -> int:
             "run would rebuild its dataset and model, which takes hours on large datasets.",
             file=sys.stderr,
         )
+    return cache
+
+
+def _command_compat(arguments) -> int:
+    _environment(arguments)
+    suite = _load(arguments.suite)
+    cache = _require_cache(arguments)
+    if not cache:
+        return 1
+    rows, _ = run_compat(
+        suite, arguments.out, cache_dir=cache, retry_failed=arguments.retry_failed
+    )
+    print(format_matrix(rows))
+    tally = {status: sum(1 for r in rows if r["status"] == status) for status in ("success", "failed", "not run")}
+    print(
+        f"{len(rows)} combinations: {tally['success']} ok, {tally['failed']} failed, "
+        f"{tally['not run']} not run"
+    )
+    return 1 if arguments.fail_on_error and tally["failed"] else 0
+
+
+def _command_run(arguments) -> int:
+    _environment(arguments)
+    suite = _load(arguments.suite)
+    shard = parse_shard(arguments.shard)
+    cache = _require_cache(arguments)
+    if not cache:
         return 1
     runs = expand(suite)
     counts = run_suite(
@@ -146,6 +172,14 @@ def build_parser() -> argparse.ArgumentParser:
     check = commands.add_parser("check", help="check data roots and count the runs")
     common(check)
     check.set_defaults(function=_command_check)
+
+    compat = commands.add_parser(
+        "compat", help="run one canary per dataset, model and method and tabulate what works"
+    )
+    common(compat, out=True)
+    compat.add_argument("--retry-failed", action="store_true", help="rerun combinations recorded as failed")
+    compat.add_argument("--fail-on-error", action="store_true", help="exit 1 if any combination failed")
+    compat.set_defaults(function=_command_compat)
 
     run = commands.add_parser("run", help="run or resume a suite")
     common(run, out=True)
