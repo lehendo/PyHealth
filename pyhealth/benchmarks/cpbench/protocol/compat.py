@@ -40,7 +40,9 @@ def canary_suite(suite: SuiteSpec) -> SuiteSpec:
         suite,
         name=f"{suite.name}-canary",
         seeds=(suite.seeds[0],),
-        redraws=None if suite.redraws is None else dataclasses.replace(suite.redraws, count=1),
+        redraws=None
+        if suite.redraws is None
+        else dataclasses.replace(suite.redraws, count=1, calibration_patients=()),
         alphas=(alpha,),
         datasets=tuple(datasets),
     )

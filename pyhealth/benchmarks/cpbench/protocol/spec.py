@@ -74,10 +74,11 @@ class SplitSpec:
 
 @dataclass(frozen=True)
 class RedrawSpec:
-    """Calibration/test re-draws per seed: how many, and the calibration share."""
+    """Calibration/test re-draws per seed: how many, the calibration share, budgets."""
 
     count: int
     calibration_fraction: float = 0.5
+    calibration_patients: Tuple[int, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -251,14 +252,22 @@ def parse_suite(document: Mapping) -> SuiteSpec:
 def _redraws(raw) -> Optional[RedrawSpec]:
     if raw is None:
         return None
-    _only(raw, {"count", "calibration_fraction"}, {"count"}, "suite redraws")
+    _only(raw, {"count", "calibration_fraction", "calibration_patients"}, {"count"}, "suite redraws")
     count = raw["count"]
     if isinstance(count, bool) or not isinstance(count, int) or not 1 <= count <= 10_000:
         raise ValueError(f"suite redraws: count must be an integer in [1, 10000], got {count!r}")
     fraction = float(raw.get("calibration_fraction", 0.5))
     if not 0.0 < fraction < 1.0:
         raise ValueError(f"suite redraws: calibration_fraction must be in (0, 1), got {fraction}")
-    return RedrawSpec(count, fraction)
+    budgets = raw.get("calibration_patients", [])
+    if not isinstance(budgets, (list, tuple)) or not all(
+        isinstance(b, int) and not isinstance(b, bool) and b >= 1 for b in budgets
+    ):
+        raise ValueError(
+            f"suite redraws: calibration_patients must be a list of positive integers, got {budgets!r}"
+        )
+    _unique(budgets, "suite redraws calibration_patients")
+    return RedrawSpec(count, fraction, tuple(budgets))
 
 
 def load_suite(path: Optional[os.PathLike] = None) -> SuiteSpec:

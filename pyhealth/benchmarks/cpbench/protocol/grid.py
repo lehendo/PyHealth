@@ -143,7 +143,10 @@ def expand(
             for method in _methods_for(entry, suite):
                 method_class = resolve(method.cls)
                 takes_alpha = "alpha" in accepted_parameters(method_class)
-                for alpha in suite.alphas if takes_alpha else (None,):
+                budgets = (suite.redraws and suite.redraws.calibration_patients) or (None,)
+                for alpha, budget in (
+                    (a, b) for a in (suite.alphas if takes_alpha else (None,)) for b in budgets
+                ):
                     cell = {
                         "dataset": entry.name,
                         "profile": entry.profile,
@@ -152,6 +155,8 @@ def expand(
                         "method": method.name,
                         "alpha": alpha,
                     }
+                    if budget is not None:
+                        cell["calibration_patients"] = budget
                     draws = (
                         (None,) if suite.redraws is None else range(suite.redraws.count)
                     )
@@ -165,6 +170,7 @@ def expand(
                                 "redraw": {
                                     "index": draw,
                                     "calibration_fraction": suite.redraws.calibration_fraction,
+                                    **({} if budget is None else {"calibration_patients": budget}),
                                 }
                             }
                         )

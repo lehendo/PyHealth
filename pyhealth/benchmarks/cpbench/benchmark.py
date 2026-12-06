@@ -149,8 +149,17 @@ def _validate_protocol(
     _component(split, "protocol.split")
 
     if redraw is not None:
-        if not isinstance(redraw, Mapping) or set(redraw) != {"index", "calibration_fraction"}:
-            raise ValueError("protocol.redraw needs exactly index and calibration_fraction")
+        required = {"index", "calibration_fraction"}
+        if not isinstance(redraw, Mapping) or not required <= set(redraw) <= required | {
+            "calibration_patients"
+        }:
+            raise ValueError(
+                "protocol.redraw needs index and calibration_fraction, "
+                "and optionally calibration_patients"
+            )
+        budget = redraw.get("calibration_patients", 1)
+        if isinstance(budget, bool) or not isinstance(budget, int) or budget < 1:
+            raise ValueError("protocol.redraw.calibration_patients must be a positive integer")
         index, fraction = redraw["index"], redraw["calibration_fraction"]
         if isinstance(index, bool) or not isinstance(index, int) or index < 0:
             raise ValueError("protocol.redraw.index must be a non-negative integer")
