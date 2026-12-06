@@ -68,6 +68,23 @@ Supported score types:
       ``saps_lambda`` argument of the score functions (and of the
       predictors that accept ``score_type``).
 
+    - "margin" (Papadopoulos, Vovk, and Gammerman, "Conformal Prediction
+      with Neural Networks," 19th IEEE ICTAI 2007, vol. 2, pp. 388-395;
+      restated in Section 4.2 of Papadopoulos, "Inductive Conformal
+      Prediction: Theory and Application to Neural Networks," Tools in
+      Artificial Intelligence, InTech, 2008, as the "natural nonconformity
+      measure" for neural-network classifiers): the score for class k is
+      how much the best *other* class beats k::
+
+          S(x, k) = max_{j != k} pi(x, j) - pi(x, k)
+
+      Unlike "threshold" (which only looks at k's own probability), this
+      measures the margin between k and its strongest competitor, so an
+      example whose true class is only narrowly ahead of a rival is more
+      nonconforming than one that is ahead by a landslide, even at the same
+      raw probability for k. The score is negative for a clear winner. The
+      measure is deterministic: it uses no random draws.
+
 All scores are computed here in *nonconformity* convention (higher = less
 conforming, i.e. 1 minus a probability-like quantity) since that's the
 convention BaseConformal/LABEL/ClusterLabel use internally. A *conformity*
@@ -98,7 +115,7 @@ __all__ = [
     "true_class_nc_scores",
 ]
 
-SUPPORTED_SCORE_TYPES = ("threshold", "aps", "raps", "saps")
+SUPPORTED_SCORE_TYPES = ("threshold", "aps", "raps", "saps", "margin")
 
 
 def _validate_score_type(score_type: str) -> None:
@@ -209,6 +226,34 @@ def _order_and_uniform(
         u = np.ones((n, 1))
 
     return order, u
+
+
+def _margin_all_class_nc_scores(y_prob: np.ndarray) -> np.ndarray:
+    """Computes the margin nonconformity score for every class, every row.
+
+    S(x, k) = max_{j != k} pi(x, j) - pi(x, k)
+
+    (Papadopoulos, Vovk, and Gammerman 2007; see the module docstring.)
+    Vectorised through each row's two largest probabilities. When several
+    classes tie for the maximum, each of them still has another class
+    achieving that same maximum, so its competitor value is the maximum itself.
+
+    Args:
+        y_prob: Predicted probabilities, shape (N, K) with K >= 2.
+
+    Returns:
+        Nonconformity scores of shape (N, K); higher means less conforming.
+    """
+    n, k = y_prob.shape
+    if k < 2:
+        raise ValueError("the margin score needs at least two classes")
+    sorted_probs = -np.sort(-y_prob, axis=1)
+    top1, top2 = sorted_probs[:, :1], sorted_probs[:, 1:2]
+    is_top = y_prob == top1
+    competitor = np.where(
+        is_top, np.where(is_top.sum(axis=1, keepdims=True) > 1, top1, top2), top1
+    )
+    return competitor - y_prob
 
 
 def _aps_all_class_nc_scores_with_ranks(
@@ -377,11 +422,13 @@ def all_class_nc_scores(
         y_prob: Predicted probabilities, shape (N, K).
         score_type: "threshold" (Sadinle, Lei, and Wasserman 2019), "aps"
             (Romano, Sesia, and Candes 2020), "raps" (Angelopoulos et
-            al. 2021), or "saps" (Huang et al. 2024). Default "threshold".
+            al. 2021), "saps" (Huang et al. 2024), or "margin"
+            (Papadopoulos, Vovk, and Gammerman 2007). Default "threshold".
         rng: Random generator, required (and only used) if score_type is
             "aps", "raps" or "saps" and randomize=True.
         randomize: Whether to use the randomized ("exact coverage") variant
-            of APS/RAPS/SAPS. Ignored for score_type="threshold".
+            of APS/RAPS/SAPS. Ignored for score_type="threshold" and
+            "margin", which use no random draws.
         raps_lambda: Penalty weight for score_type="raps" (default 0.1, a
             convenience default; the paper tunes it on a validation
             split). Ignored for other score types.
@@ -416,10 +463,15 @@ def all_class_nc_scores(
         ...     np.array([[0.7, 0.2, 0.1]]), score_type="saps",
         ...     randomize=False, saps_lambda=0.1)
         array([[0.7, 0.8, 0.9]])
+        >>> np.round(all_class_nc_scores(y_prob, score_type="margin"), 2)
+        array([[-0.5,  0.5,  0.6],
+               [ 0.2, -0.2,  0.3]])
     """
     _validate_score_type(score_type)
     if score_type == "threshold":
         return 1.0 - y_prob
+    if score_type == "margin":
+        return _margin_all_class_nc_scores(y_prob)
     if rng is None:
         rng = np.random.default_rng()
     if score_type == "aps":
