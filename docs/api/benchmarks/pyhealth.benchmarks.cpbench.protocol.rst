@@ -119,6 +119,19 @@ aggregates the pooled records into ``summary.json``, ``summary.csv`` and
 A record's ``private`` section holds the raw error text, which may contain patient
 data. It never appears in a report, and record files must not be published.
 
+Compatibility matrix
+--------------------
+
+PyHealth has no checks between datasets, tasks, models and CP methods, and a hand-kept
+compatibility table would rot. :func:`~pyhealth.benchmarks.cpbench.protocol.compat.run_compat`
+finds out by running: a *canary suite* (the suite with its first seed, one alpha and every
+dataset on its small dev profile) runs each dataset, task, model and method combination once.
+Each is recorded as a success or a failure with its error type, and
+:func:`~pyhealth.benchmarks.cpbench.protocol.compat.format_matrix` tabulates them. A method
+added to PyHealth appears in the matrix with no other change. A failure is a finding, not a
+verdict: it can mean an incompatible combination or a bug. The error type is shown; the
+message may contain patient data and is not.
+
 Command line
 ------------
 
@@ -126,6 +139,7 @@ Command line
 
     python -m pyhealth.benchmarks.cpbench list-datasets
     python -m pyhealth.benchmarks.cpbench check  --suite smoke --roots roots.yaml
+    python -m pyhealth.benchmarks.cpbench compat --suite suite.yaml --out compat/ --cache cache/
     python -m pyhealth.benchmarks.cpbench run    --suite suite.yaml --out runs/ --cache cache/ --shard 0/8
     python -m pyhealth.benchmarks.cpbench report --suite suite.yaml --out runs/ --also other_runs/ --strict
 
@@ -192,6 +206,12 @@ API Reference
 .. autofunction:: pyhealth.benchmarks.cpbench.protocol.parse_shard
 
 .. autofunction:: pyhealth.benchmarks.cpbench.protocol.shard_of
+
+.. autofunction:: pyhealth.benchmarks.cpbench.protocol.compat.run_compat
+
+.. autofunction:: pyhealth.benchmarks.cpbench.protocol.compat.canary_suite
+
+.. autofunction:: pyhealth.benchmarks.cpbench.protocol.compat.format_matrix
 
 .. autoclass:: pyhealth.benchmarks.cpbench.protocol.SuiteSpec
     :members:
