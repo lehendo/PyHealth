@@ -98,7 +98,9 @@ class SetPredictor(ABC, torch.nn.Module):
 
     def __init__(self, model, **kwargs) -> None:
         super().__init__()
-        self.mode = model.mode
+        # Tolerate models without a ``mode`` (generic nn.Modules): they are
+        # used as-is, as before binary support was added.
+        self.mode = getattr(model, "mode", None)
         self.model = _BinaryClassView(model) if self.mode == "binary" else model
 
     def _row_stream(self):
