@@ -20,7 +20,7 @@ from pyhealth.benchmarks.cpbench.shared.evaluation_preparation import (
     prepare_evaluation,
 )
 from pyhealth.calib import predictionset
-from pyhealth.calib.predictionset import CovariateLabel, GroupConditionalConformal
+from pyhealth.calib.predictionset import CovariateLabel
 from pyhealth.datasets import get_dataloader
 from pyhealth.metrics import multiclass_metrics_fn
 from pyhealth.models import MLP
@@ -139,12 +139,10 @@ class TestCovariateAdapter(unittest.TestCase):
             for name in predictionset.__all__
             if isinstance(getattr(predictionset, name), type)
         }
-        # Exported but not yet benchmarked, with the reason. Anything new that
-        # is exported must get an adapter or an entry here.
-        not_yet_supported = {
-            GroupConditionalConformal: "the harness does not yet pass the subgroup "
-            "attribute through to the predictor at calibration and inference",
-        }
+        # Exported but not yet benchmarked, mapped to the reason. Anything new that
+        # is exported must get an adapter or an entry here. Empty: every exported
+        # prediction-set class has an adapter.
+        not_yet_supported = {}
         self.assertFalse(not_yet_supported.keys() & ADAPTERS.keys(), "stale entry")
         self.assertEqual(methods - ADAPTERS.keys() - not_yet_supported.keys(), set())
 
