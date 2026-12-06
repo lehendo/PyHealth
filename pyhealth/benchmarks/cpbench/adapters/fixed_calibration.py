@@ -7,6 +7,7 @@ from pathlib import Path
 from pyhealth.benchmarks import Evaluation, Result
 from pyhealth.benchmarks.cpbench.shared.classification import (
     predict_classification_sets,
+    per_class_alpha,
     require_classification_model,
     score_multiclass_predictions,
     validate_label_encodings,
@@ -48,7 +49,9 @@ def run(evaluation: Evaluation, cache_dir: Path | None) -> Result:
 
     Requires a multiclass or binary model and consistent label encodings.
     A binary model is scored as two classes, columns for labels 0 and 1. ``method.options``
-    accepts only ``calibration_kwargs``; LabelShift requires ``target_label_dist``
+    accepts ``calibration_kwargs`` and ``per_class_alpha``, which turns a scalar
+    ``alpha`` into one level per class (class-conditional calibration in methods that
+    support it, such as LABEL); LabelShift requires ``target_label_dist``
     in encoded class order. Execution uses dataset order without test feedback.
     See :ref:`cpbench-fixed-calibration` for complete evaluation examples.
 
@@ -100,7 +103,7 @@ def run(evaluation: Evaluation, cache_dir: Path | None) -> Result:
         >>> result = run(evaluation, cache_dir=None)  # doctest: +SKIP
     """
     options = deepcopy(evaluation.params["method"].get("options", {}))
-    unknown = options.keys() - {"calibration_kwargs"}
+    unknown = options.keys() - {"calibration_kwargs", "per_class_alpha"}
     if unknown:
         raise TypeError(f"unsupported method options: {sorted(unknown)}")
 
@@ -119,7 +122,12 @@ def run(evaluation: Evaluation, cache_dir: Path | None) -> Result:
 
     vocabulary = validate_label_encodings(model, splits)
 
-    predictor = params["method"]["class"](model, **params["method"].get("params", {}))
+    method_params = dict(params["method"].get("params", {}))
+    if options.get("per_class_alpha"):
+        method_params["alpha"] = per_class_alpha(
+            method_params.get("alpha"), len(vocabulary)
+        )
+    predictor = params["method"]["class"](model, **method_params)
     predictor.calibrate(splits["calibration"], **(calibration_kwargs or {}))
 
     predictor.eval()

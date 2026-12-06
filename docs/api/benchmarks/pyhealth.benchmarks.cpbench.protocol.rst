@@ -49,6 +49,25 @@ did not fix it, so a method added to PyHealth runs on every compatible dataset
 without any change here. A method with no ``alpha`` runs once per seed. Parameters
 a method does not accept raise instead of being ignored.
 
+Per-class levels
+----------------
+
+A scalar ``alpha`` is a *marginal* level in methods such as LABEL and BaseConformal, and
+an array of per-class levels asks for *class-conditional* coverage. A suite cannot write
+the array, because the number of classes is known only once the task's labels are loaded.
+Give the method ``options: {per_class_alpha: true}`` and the runner turns the grid's scalar
+alpha into one level per class:
+
+.. code-block:: yaml
+
+    methods:
+      - {name: naive, class: pyhealth.calib.predictionset.LABEL}          # marginal
+      - name: label
+        class: pyhealth.calib.predictionset.LABEL
+        options: {per_class_alpha: true}                                    # per class
+
+Without the option, ``LABEL`` and the naive threshold method are the same method.
+
 Cells and runs
 --------------
 
