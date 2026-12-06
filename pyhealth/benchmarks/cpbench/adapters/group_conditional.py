@@ -19,6 +19,7 @@ from pyhealth.benchmarks.cpbench.shared.evaluation_preparation import (
     require_protocol,
 )
 from pyhealth.benchmarks.cpbench.shared.model_outputs import save_predictions
+from pyhealth.benchmarks.cpbench.shared.subgroups import subgroup_summary
 
 DEFAULT_GROUP_KEY = "subgroup"
 
@@ -162,10 +163,15 @@ def run(evaluation: Evaluation, cache_dir: Path | None) -> Result:
         vocabulary,
         model_predictions=getattr(model, "predictions_path", None),
     )
+    subgroup_metrics, subgroup_details = subgroup_summary(
+        predictions["y_true"], predictions["y_predset"], groups
+    )
     result = replace(
         result,
+        metrics={**result.metrics, **subgroup_metrics},
         metadata={
             **result.metadata,
+            **subgroup_details,
             "group_key": key,
             "group_thresholds": {
                 str(group): float(threshold)
