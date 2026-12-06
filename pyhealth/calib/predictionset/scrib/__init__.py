@@ -3,6 +3,13 @@ SCRIB: Set-classifier with Class-specific Risk Bounds
 
 Implementation based on https://github.com/zlin7/scrib
 
+Paper:
+
+    Lin, Zhen, Cao Xiao, Lucas Glass, M. Brandon Westover, and Jimeng Sun.
+    "SCRIB: Set-classifier with Class-specific Risk Bounds for Blackbox
+    Models." AAAI Conference on Artificial Intelligence (2022).
+    https://arxiv.org/abs/2103.03945
+
 """
 
 import time

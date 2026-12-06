@@ -3,6 +3,13 @@ Fast Online Value-Maximizing Prediction Sets with Conformal Cost Control (FavMac
 
 Implementation based on https://github.com/zlin7/FavMac
 
+Paper:
+
+    Lin, Zhen, Shubhendu Trivedi, Cao Xiao, and Jimeng Sun.
+    "Fast Online Value-Maximizing Prediction Sets with Conformal Cost
+    Control." International Conference on Machine Learning (ICML) 2023.
+    https://arxiv.org/abs/2302.00839
+
 """
 
 from importlib import reload

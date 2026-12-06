@@ -1,3 +1,14 @@
+"""Calibration and inference engine behind the public FavMac predictor.
+
+Implementation based on https://github.com/zlin7/FavMac
+
+Paper:
+
+    Lin, Zhen, Shubhendu Trivedi, Cao Xiao, and Jimeng Sun.
+    "Fast Online Value-Maximizing Prediction Sets with Conformal Cost
+    Control." ICML 2023. https://arxiv.org/abs/2302.00839
+"""
+
 import logging
 from collections import deque
 from importlib import reload

@@ -1,4 +1,9 @@
-"""Wrapper for the coordinate descent ("QuickSearch")"""
+"""Wrapper for the coordinate descent ("QuickSearch") used by SCRIB.
+
+Implementation based on https://github.com/zlin7/scrib (``opt/QuickSearch``).
+See the SCRIB paper for the algorithm: Lin, Xiao, Glass, Westover, and Sun,
+AAAI 2022, https://arxiv.org/abs/2103.03945
+"""
 import numpy as np
 
 from pyhealth.calib.utils import one_hot_np

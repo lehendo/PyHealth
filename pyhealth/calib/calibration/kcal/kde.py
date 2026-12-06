@@ -1,3 +1,10 @@
+"""Kernel density estimators used by KCal.
+
+Part of the KCal implementation (see :mod:`pyhealth.calib.calibration.kcal`):
+Lin, Trivedi, and Sun, ICLR 2023, https://arxiv.org/abs/2202.07679.
+Based on https://github.com/zlin7/KCal.
+"""
+
 from typing import Union
 
 import torch
