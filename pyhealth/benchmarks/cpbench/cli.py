@@ -1,0 +1,172 @@
+"""Command line for CPBench suites: ``python -m pyhealth.benchmarks.cpbench``.
+
+Commands::
+
+    list-datasets                        the registered datasets
+    check  --suite S                     are the data roots there, and what would run?
+    run    --suite S --out DIR           run (or resume) a suite, writing one record per run
+    report --suite S --out DIR [--also]  aggregate records into summary and manifest
+
+``S`` is a path to a suite YAML or the name of a packaged suite (for example ``smoke``).
+Data roots come from ``--roots FILE`` (a YAML mapping dataset names to paths) or the
+``CPBENCH_ROOT_<NAME>`` / ``CPBENCH_DATA_ROOTS`` variables; the cache from ``--cache``
+or ``CPBENCH_CACHE_DIR``.
+
+Spread a campaign over GPUs or servers by starting one ``run`` per shard
+(``--shard 0/8``, ``--shard 1/8``, ...) with its own ``CUDA_VISIBLE_DEVICES``, then
+``report`` over the directories they wrote.
+"""
+
+from __future__ import annotations
+
+import argparse
+import os
+import sys
+from pathlib import Path
+from typing import List, Optional, Sequence
+
+from .protocol import (
+    default_suite_path,
+    expand,
+    load_suite,
+    parse_shard,
+    run_suite,
+    write_report,
+)
+from .registry import ROOTS_FILE_ENV, CACHE_ENV, check_roots, list_datasets, load_specs
+
+
+def _load(name_or_path: str):
+    path = Path(name_or_path)
+    if not path.is_file():
+        path = default_suite_path(name_or_path)
+    if not path.is_file():
+        raise SystemExit(f"error: no suite {name_or_path!r} (not a file, not a packaged suite)")
+    return load_suite(path)
+
+
+def _environment(arguments) -> None:
+    if getattr(arguments, "roots", None):
+        os.environ[ROOTS_FILE_ENV] = str(Path(arguments.roots).resolve())
+    if getattr(arguments, "cache", None):
+        os.environ[CACHE_ENV] = str(Path(arguments.cache).resolve())
+
+
+def _command_list(arguments) -> int:
+    specs = load_specs()
+    for name in list_datasets(specs):
+        spec = specs[name]
+        axes = ",".join(spec.shift_axes) or "-"
+        print(f"{name:<12} {spec.modality:<8} {spec.dataset_class:<22} shift axes: {axes}")
+    return 0
+
+
+def _command_check(arguments) -> int:
+    _environment(arguments)
+    suite = _load(arguments.suite)
+    names = sorted({entry.name for entry in suite.datasets})
+    problems = 0
+    for name, (ok, detail) in check_roots(tuple(names)).items():
+        print(f"{'ok     ' if ok else 'MISSING'} {name:<12} {detail}")
+        problems += not ok
+    try:
+        runs = expand(suite)
+    except Exception as error:  # an unresolved root, an unimportable class, a bad parameter
+        print(f"error: the suite does not expand: {error}")
+        return 1
+    cells = {run.cell_key for run in runs}
+    print(
+        f"suite {suite.name!r}: {len(runs)} runs in {len(cells)} cells "
+        f"({len(suite.seeds)} seeds, alphas {list(suite.alphas)})"
+    )
+    for entry in suite.datasets:
+        count = sum(1 for run in runs if run.cell["dataset"] == entry.name and run.cell["profile"] == entry.profile)
+        print(f"  {entry.name} [{entry.profile}]: {count} runs")
+    return 1 if problems else 0
+
+
+def _command_run(arguments) -> int:
+    _environment(arguments)
+    suite = _load(arguments.suite)
+    shard = parse_shard(arguments.shard)
+    cache = arguments.cache or os.environ.get(CACHE_ENV)
+    if not cache:
+        print(
+            f"error: no cache directory: pass --cache or set ${CACHE_ENV}. Without one every "
+            "run would rebuild its dataset and model, which takes hours on large datasets.",
+            file=sys.stderr,
+        )
+        return 1
+    runs = expand(suite)
+    counts = run_suite(
+        runs,
+        arguments.out,
+        cache_dir=cache,
+        shard=shard,
+        retry_failed=arguments.retry_failed,
+        limit=arguments.limit,
+    )
+    print(
+        "shard {}/{}: {selected} selected, {skipped} already done, {ran} ran "
+        "({succeeded} succeeded, {failed} failed)".format(*shard, **counts)
+    )
+    return 1 if counts["failed"] else 0
+
+
+def _command_report(arguments) -> int:
+    _environment(arguments)
+    suite = _load(arguments.suite)
+    runs = expand(suite)
+    paths = write_report(suite, runs, arguments.out, *(arguments.also or ()))
+    import json
+
+    rows = json.loads(paths["json"].read_text())
+    complete = sum(1 for row in rows if row["complete"])
+    mixed = sum(1 for row in rows if row.get("mixed_hardware"))
+    print(f"{len(rows)} cells, {complete} complete, {len(rows) - complete} incomplete, {mixed} on mixed hardware")
+    for kind, path in paths.items():
+        print(f"  {kind}: {path}")
+    incomplete = len(rows) - complete
+    return 2 if arguments.strict and (incomplete or mixed) else 0
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="python -m pyhealth.benchmarks.cpbench", description=__doc__.split("\n\n")[0])
+    commands = parser.add_subparsers(dest="command", required=True)
+
+    commands.add_parser("list-datasets", help="list the registered datasets").set_defaults(function=_command_list)
+
+    def common(sub, out=False):
+        sub.add_argument("--suite", required=True, help="suite YAML path or packaged suite name")
+        sub.add_argument("--roots", help="YAML file mapping dataset names to data roots")
+        sub.add_argument("--cache", help="persistent cache directory (or set CPBENCH_CACHE_DIR)")
+        if out:
+            sub.add_argument("--out", required=True, help="directory for run records and reports")
+
+    check = commands.add_parser("check", help="check data roots and count the runs")
+    common(check)
+    check.set_defaults(function=_command_check)
+
+    run = commands.add_parser("run", help="run or resume a suite")
+    common(run, out=True)
+    run.add_argument("--shard", default="0/1", help="run shard i of n, written i/n (default 0/1)")
+    run.add_argument("--limit", type=int, help="run at most this many runs now")
+    run.add_argument("--retry-failed", action="store_true", help="rerun runs recorded as failed")
+    run.set_defaults(function=_command_run)
+
+    report = commands.add_parser("report", help="aggregate records into summary and manifest")
+    common(report, out=True)
+    report.add_argument("--also", nargs="*", help="more record directories to pool (other machines)")
+    report.add_argument("--strict", action="store_true", help="exit 2 if any cell is incomplete or on mixed hardware")
+    report.set_defaults(function=_command_report)
+    return parser
+
+
+def main(argv: Optional[Sequence[str]] = None) -> int:
+    """Run the command line; returns the process exit status."""
+    arguments = build_parser().parse_args(argv)
+    try:
+        return arguments.function(arguments)
+    except (ValueError, FileNotFoundError, KeyError) as error:
+        print(f"error: {error}", file=sys.stderr)
+        return 1

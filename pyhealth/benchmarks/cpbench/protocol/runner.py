@@ -128,7 +128,7 @@ def run_suite(
     shard: Tuple[int, int] = (0, 1),
     retry_failed: bool = False,
     limit: Optional[int] = None,
-    evaluate: Callable[[Evaluation, Optional[os.PathLike]], Result] = default_evaluate,
+    evaluate: Optional[Callable[[Evaluation, Optional[os.PathLike]], Result]] = None,
     log: Callable[[str], None] = print,
 ) -> Dict[str, int]:
     """Run this shard's share of the runs, skipping those already recorded.
@@ -140,13 +140,15 @@ def run_suite(
         shard: ``(i, n)``: handle the runs whose portable id falls in shard ``i`` of ``n``.
         retry_failed: Re-run runs whose record says ``failed``.
         limit: Run at most this many (not counting skipped ones); for smoke checks.
-        evaluate: ``(evaluation, cache_dir) -> Result``; replace it to test or to use
+        evaluate: ``(evaluation, cache_dir) -> Result``; defaults to
+            :func:`default_evaluate`, looked up at call time. Replace it to test or to use
             another executor.
         log: Called with one line per run.
 
     Returns:
         Counts: ``selected``, ``skipped``, ``ran``, ``succeeded``, ``failed``.
     """
+    evaluate = evaluate or default_evaluate
     index, count = shard
     shard_of("0" * 12, count)  # validates count
     selected = [

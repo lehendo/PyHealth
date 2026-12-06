@@ -119,6 +119,28 @@ aggregates the pooled records into ``summary.json``, ``summary.csv`` and
 A record's ``private`` section holds the raw error text, which may contain patient
 data. It never appears in a report, and record files must not be published.
 
+Command line
+------------
+
+.. code-block:: console
+
+    python -m pyhealth.benchmarks.cpbench list-datasets
+    python -m pyhealth.benchmarks.cpbench check  --suite smoke --roots roots.yaml
+    python -m pyhealth.benchmarks.cpbench run    --suite suite.yaml --out runs/ --cache cache/ --shard 0/8
+    python -m pyhealth.benchmarks.cpbench report --suite suite.yaml --out runs/ --also other_runs/ --strict
+
+``--suite`` is a path or the name of a packaged suite. Data roots come from ``--roots``
+(a YAML mapping dataset names to paths) or the ``CPBENCH_ROOT_<NAME>`` and
+``CPBENCH_DATA_ROOTS`` variables, and the cache from ``--cache`` or ``CPBENCH_CACHE_DIR``.
+``run`` refuses to start without a cache directory, because every run would otherwise
+rebuild its dataset and model, which takes hours on large datasets.
+
+``check`` shows whether each dataset root resolves and how many runs the suite expands
+to. ``run`` exits with status 1 if any run failed, and ``report`` with status 2 under
+``--strict`` if any cell is incomplete or ran on mixed hardware. To spread a campaign
+over GPUs or servers, start one ``run`` per shard, each with its own
+``CUDA_VISIBLE_DEVICES``, and ``report`` over the directories they wrote.
+
 Validation
 ----------
 
