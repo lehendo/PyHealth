@@ -167,7 +167,7 @@ def validate_multiclass_predictions(predictions, class_count) -> None:
 
 
 def predict_classification_sets(
-    predictor, model, dataset, batch_size, extra_keys=()
+    predictor, model, dataset, batch_size, extra_keys=(), extra_inputs=None
 ):
     """Collect classification sets through the format-independent collector.
 
@@ -190,12 +190,14 @@ def predict_classification_sets(
             model.label_keys[0],
             binary=getattr(model, "mode", None) == "binary",
             extra_keys=extra_keys,
+            extra_inputs=extra_inputs,
         ),
     )
 
 
 def predict_classification_set_batch(
-    predictor, batch, feature_keys, label_key, binary=False, extra_keys=()
+    predictor, batch, feature_keys, label_key, binary=False, extra_keys=(),
+    extra_inputs=None,
 ):
     """Call a PyTorch set predictor with features only, returning NumPy views.
 
@@ -210,6 +212,10 @@ def predict_classification_set_batch(
     predictor needs besides the model's features. They are passed to the
     predictor and returned under ``batch:<key>`` so callers can keep them.
 
+    ``extra_inputs`` is a function of the batch returning more keyword arguments for the
+    predictor, for inputs that do not come from the data (for example per-row embeddings
+    held by the caller). They are passed on and not returned.
+
     Examples:
         >>> predictor = lambda x: {"y_prob": x, "y_predset": x > 0.5}
         >>> batch = {"x": torch.tensor([[0.8, 0.2]]), "label": torch.tensor([0])}
@@ -220,6 +226,8 @@ def predict_classification_set_batch(
         [0]
     """
     features = {key: batch[key] for key in (*feature_keys, *extra_keys)}
+    if extra_inputs is not None:
+        features.update(extra_inputs(batch))
 
     with torch.no_grad():
         output = predictor(**features)
