@@ -150,6 +150,7 @@ def run(evaluation: Evaluation, cache_dir: Path | None) -> Result:
         params["metrics"],
         vocabulary,
         model_predictions=getattr(model, "predictions_path", None),
+        n_calibration=len(splits["calibration"]),
     )
 
     if cache_dir is not None:

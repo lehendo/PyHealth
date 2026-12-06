@@ -64,6 +64,19 @@ includes calibration set variability, and ``n_draws`` counts them.
 
 .. autofunction:: pyhealth.benchmarks.cpbench.shared.redraws.calibration_rows
 
+Judging coverage
+----------------
+
+For cells with a target ``alpha`` that report ``miscoverage_overall_ps``, each row also
+has ``coverage``, the split conformal ``reference_coverage`` and ``reference_sd`` for the
+runs' calibration and test sizes, ``coverage_tolerance`` and ``meets_target``. The
+tolerance is two reference standard errors over the seeds, fixed before looking at
+results. For confidence intervals on one run's coverage, resample whole patients.
+
+.. autofunction:: pyhealth.benchmarks.cpbench.protocol.validity.coverage_reference
+
+.. autofunction:: pyhealth.benchmarks.cpbench.protocol.validity.patient_bootstrap_interval
+
 Generic method wiring
 ---------------------
 

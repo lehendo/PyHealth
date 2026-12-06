@@ -261,7 +261,7 @@ def predict_classification_set_batch(
 
 
 def score_multiclass_predictions(
-    predictions, metric_names, vocabulary, *, model_predictions=None
+    predictions, metric_names, vocabulary, *, model_predictions=None, n_calibration=None
 ):
     """Score multiclass sets, preserving native metric arrays and NaNs.
 
@@ -282,5 +282,10 @@ def score_multiclass_predictions(
     metadata = {"class_labels": sorted(vocabulary, key=vocabulary.get)}
     if model_predictions is not None:
         metadata["model_predictions"] = str(model_predictions)
+
+    if n_calibration is not None:
+        # Split sizes, needed to judge observed coverage against its reference.
+        metadata["n_calibration"] = int(n_calibration)
+        metadata["n_test"] = int(len(predictions["y_true"]))
 
     return Result("success", metrics, metadata)
