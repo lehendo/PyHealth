@@ -11,6 +11,7 @@ on, against exact finite-sample coverage, and check that every predictor
 forwards ``saps_lambda`` to its score calls.
 """
 
+import importlib
 import inspect
 import unittest
 from unittest.mock import patch
@@ -154,6 +155,17 @@ class TestSapsScore(unittest.TestCase):
         for row in first:
             self.assertEqual(len(np.unique(np.round(row, 12))), 4)
 
+    def test_tied_classes_get_uniformly_random_ranks(self):
+        # Equal probabilities must be ranked in random order, not by class index.
+        rows = np.full((4000, 4), 0.25)
+        scores = all_class_nc_scores(
+            rows, "saps", RowStream(0), randomize=False, saps_lambda=0.1
+        )
+        ranks = np.rint((scores - 0.25) / 0.1).astype(int) + 1
+        self.assertTrue((np.sort(ranks, axis=1) == np.arange(1, 5)).all())
+        counts = np.bincount(ranks[:, 0], minlength=5)[1:]
+        self.assertTrue((np.abs(counts - 1000) < 120).all(), counts)
+
     def test_batch_size_does_not_change_the_scores(self):
         probs = random_probs(53, 5, seed=12)
         full = all_class_nc_scores(probs, "saps", RowStream(7), saps_lambda=0.1)
@@ -204,6 +216,72 @@ class TestSapsCoverage(unittest.TestCase):
             included = test_scores <= threshold
             covered.append(included[np.arange(n_test), labels[test]].mean())
         self.assertAlmostEqual(float(np.mean(covered)), exact, delta=0.004)
+
+
+class _ProbStub(torch.nn.Module):
+    """Stands in for a trained model: ``x`` already holds the probabilities."""
+
+    mode = "multiclass"
+    device = "cpu"
+
+    def forward(self, x=None, y=None, **kwargs):
+        return {"y_prob": x, "y_true": y}
+
+
+class TestBaseConformalAndRC3PForwarding(unittest.TestCase):
+    """BaseConformal and RC3P must pass every score hyperparameter to their score calls."""
+
+    PARAMS = dict(
+        score_type="saps", raps_lambda=0.3, raps_kreg=2, saps_lambda=0.7, random_state=0
+    )
+
+    def _data(self, n=600, k=3, seed=21):
+        rng = np.random.default_rng(seed)
+        probs = rng.dirichlet(np.ones(k), size=n).astype(np.float32)
+        labels = (probs.cumsum(axis=1) > rng.random((n, 1))).argmax(axis=1)
+        return probs, labels
+
+    def _spy(self, target, seen):
+        module_name, name = target.rsplit(".", 1)
+        real = getattr(importlib.import_module(module_name), name)
+
+        def spy(*args, **kwargs):
+            seen.append(
+                (kwargs.get("raps_lambda"), kwargs.get("raps_kreg"), kwargs.get("saps_lambda"))
+            )
+            return real(*args, **kwargs)
+
+        return patch(target, spy)
+
+    def test_base_conformal_forwards_in_both_phases(self):
+        probs, labels = self._data()
+        module = "pyhealth.calib.predictionset.base_conformal"
+        calibration, inference = [], []
+        with self._spy(f"{module}.true_class_nc_scores", calibration), self._spy(
+            f"{module}.all_class_nc_scores", inference
+        ), patch(
+            f"{module}.prepare_numpy_dataset",
+            return_value={"y_prob": probs, "y_true": labels},
+        ):
+            predictor = BaseConformal(_ProbStub(), alpha=0.2, **self.PARAMS)
+            predictor.calibrate(cal_dataset=object())
+            predictor.eval()
+            sets = predictor(x=torch.tensor(probs))["y_predset"]
+        self.assertEqual(calibration, [(0.3, 2, 0.7)])
+        self.assertEqual(inference, [(0.3, 2, 0.7)])
+        self.assertEqual(tuple(sets.shape), probs.shape)
+
+    def test_rc3p_forwards_when_calibrating(self):
+        probs, labels = self._data()
+        module = "pyhealth.calib.predictionset.rc3p"
+        calibration = []
+        with self._spy(f"{module}.true_class_nc_scores", calibration), patch(
+            f"{module}.prepare_numpy_dataset",
+            return_value={"y_prob": probs, "y_true": labels},
+        ):
+            predictor = RC3P(_ProbStub(), alpha=0.2, **self.PARAMS)
+            predictor.calibrate(cal_dataset=object())
+        self.assertEqual(calibration, [(0.3, 2, 0.7)])
 
 
 class TestPredictorSignatures(unittest.TestCase):
