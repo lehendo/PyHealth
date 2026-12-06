@@ -5,6 +5,7 @@ from copy import deepcopy
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+import numpy as np
 from filelock import FileLock
 
 from pyhealth.benchmarks import Evaluation
@@ -19,7 +20,7 @@ from pyhealth.models import BaseModel
 from pyhealth.trainer import Trainer
 from pyhealth.utils import preserve_rng_state
 
-from .classification import validate_label_encodings
+from .classification import BATCH_PREFIX, validate_label_encodings
 from .model_outputs import (
     _CachedModel,
     _merge_model_predictions,
@@ -28,6 +29,7 @@ from .model_outputs import (
     require_model_outputs,
     save_model_predictions,
 )
+from .redraws import calibration_rows
 
 # --- Evaluation preparation ---
 
@@ -110,6 +112,21 @@ def _prepare_cached(params, required, outputs, root, checkpoint):
         for role in required:
             requested.setdefault(role, ())
 
+    # With re-draws, calibration and test are slices of one held-out pool: its outputs
+    # are produced and cached once and every re-draw selects its own rows from them.
+    redraw = params["protocol"].get("redraw")
+    wanted_required, wanted_outputs = required, requested
+    if redraw is not None and requested is not None:
+        requested = dict(requested)
+        fields = set(requested.get("pool", ()))
+        for role in HELD_OUT_ROLES:
+            fields.update(requested.pop(role, ()))
+        fields.add(BATCH_PREFIX + "patient_id")
+        requested["pool"] = tuple(sorted(fields))
+        required = tuple(
+            dict.fromkeys("pool" if r in HELD_OUT_ROLES else r for r in required)
+        )
+
     prediction_dir = root / "predictions" / "base" / checkpoint.name
     predictions, metadata = {}, None
     missing = {}
@@ -171,7 +188,18 @@ def _prepare_cached(params, required, outputs, root, checkpoint):
             )
             predictions[role] = combined
 
-    require_model_outputs(predictions, required, requested)
+    if redraw is not None:
+        pool = predictions.pop("pool")
+        calibration = calibration_rows(
+            pool[BATCH_PREFIX + "patient_id"],
+            seed=params["protocol"].get("seed", 0),
+            index=redraw["index"],
+            calibration_fraction=redraw["calibration_fraction"],
+        )
+        for role, rows in (("calibration", calibration), ("test", ~calibration)):
+            predictions[role] = {name: values[rows] for name, values in pool.items()}
+
+    require_model_outputs(predictions, wanted_required, wanted_outputs)
     model = _CachedModel(
         predictions, metadata, prediction_dir, params["protocol"].get("device", "cpu")
     )
@@ -193,6 +221,8 @@ def _prepare_model_and_splits(
         protocol["split"],
         schema=schema,
         cache_dir=dataset_cache,
+        redraw=protocol.get("redraw"),
+        seed=protocol.get("seed", 0),
     )
     missing = set(required) - splits.keys()
     if missing:
@@ -283,10 +313,51 @@ def resolve_dataset_refs(params, dataset):
     return resolved
 
 
-def load_splits(dataset_spec, task_spec, split_spec, *, schema=None, cache_dir=None):
+HELD_OUT_ROLES = ("calibration", "test")
+
+
+def _redraw_splits(parts, redraw, seed):
+    """Name (train, pool) or (train, validation, pool) and divide the pool."""
+    if not isinstance(parts, (list, tuple)) or len(parts) not in (2, 3):
+        raise ValueError(
+            "with re-draws the splitter must return (train, pool) or "
+            "(train, validation, pool)"
+        )
+    names = ("train", "pool") if len(parts) == 2 else ("train", "validation", "pool")
+    for name, part in zip(names, parts):
+        if not isinstance(part, SampleDataset) or len(part) == 0:
+            raise ValueError(f"{name} must be a nonempty SampleDataset")
+    splits = dict(zip(names, parts))
+
+    pool = splits["pool"]
+    patient_ids = [None] * len(pool)
+    for patient, rows in pool.patient_to_index.items():
+        for row in rows:
+            patient_ids[row] = patient
+
+    calibration = calibration_rows(
+        patient_ids,
+        seed=seed,
+        index=redraw["index"],
+        calibration_fraction=redraw["calibration_fraction"],
+    )
+    for role, rows in (("calibration", calibration), ("test", ~calibration)):
+        splits[role] = pool.subset([int(i) for i in np.flatnonzero(rows)])
+
+    return splits
+
+
+def load_splits(
+    dataset_spec, task_spec, split_spec, *, schema=None, cache_dir=None,
+    redraw=None, seed=0,
+):
     """Name three split outputs train/calibration/test, or four with validation second.
 
     set_task fits preprocessing on the first (training) partition only.
+
+    With ``redraw`` (``{"index", "calibration_fraction"}``) the splitter returns the
+    training part, optionally a validation part, and a held-out pool; the pool is kept
+    as ``"pool"`` and divided by patient into ``"calibration"`` and ``"test"``.
 
     Examples:
         >>> from examples.cpbench.synthetic_data import SyntheticDataset, SyntheticTask
@@ -338,6 +409,9 @@ def load_splits(dataset_spec, task_spec, split_spec, *, schema=None, cache_dir=N
         # Supplying those same processors explicitly would create a second cache.
         processors = {}
     parts = dataset.set_task(task, split=splitter, **processors)
+
+    if redraw is not None:
+        return _redraw_splits(parts, redraw, seed)
 
     if not isinstance(parts, (list, tuple)) or len(parts) not in (3, 4):
         raise ValueError("splitter must return three or four partitions")

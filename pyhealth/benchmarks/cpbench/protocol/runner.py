@@ -103,6 +103,7 @@ def make_record(run: Run, result: Result, seconds: float) -> Dict[str, Any]:
         "evaluation_id": run.evaluation.id,
         "cell": _result_value(dict(run.cell)),
         "seed": run.seed,
+        "redraw": run.redraw,
         "status": result.status,
         "metrics": _result_value(dict(result.metrics)),
         "metadata": _result_value(metadata),
@@ -172,7 +173,9 @@ def run_suite(
         counts["succeeded" if result.status == "success" else "failed"] += 1
         log(
             f"{portable[:10]} {run.cell['dataset']}/{run.cell['model']}/{run.cell['method']} "
-            f"alpha={run.cell['alpha']} seed={run.seed}: {result.status} "
+            f"alpha={run.cell['alpha']} seed={run.seed}"
+            + ("" if run.redraw is None else f" draw={run.redraw}")
+            + f": {result.status} "
             f"({record['seconds']}s)"
             + ("" if result.status == "success" else f" [{record['metadata'].get('error_type')}]")
         )

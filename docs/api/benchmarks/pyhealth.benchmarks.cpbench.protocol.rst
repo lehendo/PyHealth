@@ -40,6 +40,30 @@ A seed controls the data split, the base model's training, and the method's own
 calibration randomness. Every seed is therefore an independent repetition of the
 whole pipeline, and mean and standard deviation across seeds reflect all three.
 
+Calibration and test re-draws
+-----------------------------
+
+Split conformal coverage is a guarantee over the draw of the calibration set, so one
+calibration set per trained model measures it with a lot of noise. A suite can re-draw
+calibration and test several times for every seed while reusing that seed's model:
+
+.. code-block:: yaml
+
+    seeds: [42, 43, 44, 45, 46]
+    split: {ratios: [0.6, 0.1, 0.3]}   # training, validation, held-out pool
+    redraws: {count: 20, calibration_fraction: 0.5}
+
+The split then returns the training part, optionally a validation part, and a held-out
+pool. Each re-draw assigns the pool's patients to calibration or test from the seed and
+the re-draw number. The model is trained once per seed and the pool's model outputs are
+computed once. The method's random state differs between re-draws.
+
+In reports, each metric's re-draws are averaged within a seed first, so ``mean``,
+``std`` and ``n`` are over seeds. ``draw_std`` is the spread over all re-draws, which
+includes calibration set variability, and ``n_draws`` counts them.
+
+.. autofunction:: pyhealth.benchmarks.cpbench.shared.redraws.calibration_rows
+
 Generic method wiring
 ---------------------
 

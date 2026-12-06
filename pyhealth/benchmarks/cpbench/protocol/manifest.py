@@ -171,6 +171,7 @@ def build_manifest(
                 "portable_id": portable_id(run.evaluation),
                 "cell": dict(run.cell),
                 "seed": run.seed,
+                "redraw": run.redraw,
                 "status": results[run.evaluation].status if run.evaluation in results else "missing",
             }
             for run in runs

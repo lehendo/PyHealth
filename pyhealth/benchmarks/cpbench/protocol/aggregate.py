@@ -59,6 +59,25 @@ def _summary(values: Sequence[Any]) -> Dict[str, Any]:
     }
 
 
+def _redraw_summary(seed_values: Sequence[tuple]) -> Dict[str, Any]:
+    """Seeds are the independent repetitions: average each seed's re-draws first.
+
+    ``mean``, ``std``, ``min`` and ``max`` are over the per-seed means and ``n`` counts
+    seeds; ``draw_std`` is the spread over all re-draws, which includes calibration
+    set variability, and ``n_draws`` and ``n_nan`` count re-draws.
+    """
+    by_seed: "OrderedDict[int, list]" = OrderedDict()
+    for seed, value in seed_values:
+        by_seed.setdefault(seed, []).append(value)
+    draws = _summary([value for _, value in seed_values])
+    if "error" in draws:
+        return draws
+    per_seed = [_summary(values)["mean"] for values in by_seed.values()]
+    summary = _summary(per_seed)
+    summary.update(n_draws=draws["n"], draw_std=draws["std"], n_nan=draws["n_nan"])
+    return summary
+
+
 def aggregate(runs: Sequence[Run], results: Mapping[Any, Any]) -> List[Dict[str, Any]]:
     """One summary row per cell.
 
@@ -80,27 +99,39 @@ def aggregate(runs: Sequence[Run], results: Mapping[Any, Any]) -> List[Dict[str,
 
     rows = []
     for key, members in cells.items():
-        successes, failures, missing = [], [], []
+        successes, failures, missing, success_seeds = [], [], [], []
         for run in members:
             result = results.get(run.evaluation)
             if result is None:
                 missing.append(run.seed)
             elif result.status == "success":
                 successes.append(result)
+                success_seeds.append(run.seed)
             else:
                 # Only the error type: Result.metadata["error"] may contain patient
                 # data and must never be published. Read the raw result to debug.
                 metadata = dict(result.metadata or {})
-                failures.append(
-                    {"seed": run.seed, "error_type": str(metadata.get("error_type", "unknown"))}
-                )
+                failure = {"seed": run.seed, "error_type": str(metadata.get("error_type", "unknown"))}
+                if run.redraw is not None:
+                    failure["redraw"] = run.redraw
+                failures.append(failure)
         names: List[str] = []
         for result in successes:
             names.extend(n for n in result.metrics if n not in names)
         metrics = {}
+        redrawn = any(run.redraw is not None for run in members)
         for name in names:
             present = [r.metrics[name] for r in successes if name in r.metrics]
-            metrics[name] = _summary(present)
+            if redrawn:
+                metrics[name] = _redraw_summary(
+                    [
+                        (seed, r.metrics[name])
+                        for seed, r in zip(success_seeds, successes)
+                        if name in r.metrics
+                    ]
+                )
+            else:
+                metrics[name] = _summary(present)
             if len(present) != len(successes):
                 metrics[name]["n_absent"] = len(successes) - len(present)
         row = dict(members[0].cell)
@@ -111,7 +142,7 @@ def aggregate(runs: Sequence[Run], results: Mapping[Any, Any]) -> List[Dict[str,
             n_missing=len(missing),
             complete=len(successes) == len(members),
             failures=failures,
-            missing_seeds=sorted(missing),
+            missing_seeds=sorted(set(missing)),
             metrics=metrics,
         )
         rows.append(row)
