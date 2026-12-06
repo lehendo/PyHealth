@@ -73,12 +73,12 @@ class TestGroupConditionalConformal(unittest.TestCase):
         conf = GroupConditionalConformal(train_model)
         self.assertFalse(conf.model.training)
 
-    def test_non_multiclass_model_raises(self):
-        binary_model = DummyModel(mode="binary")
-        with self.assertRaises(NotImplementedError):
-            GroupConditionalConformal(binary_model)
+    def test_unsupported_model_mode_raises(self):
+        for mode in ("multilabel", "regression"):
+            with self.assertRaises(NotImplementedError, msg=mode):
+                GroupConditionalConformal(DummyModel(mode=mode))
 
-    def test_binary_scores_in_calibrate_raises(self):
+    def test_one_column_scores_for_a_multiclass_model_raise(self):
         conf = GroupConditionalConformal(self.model)
         binary_probs = np.array([0.2, 0.8, 0.4])
         labels = np.array([0, 1, 0])
