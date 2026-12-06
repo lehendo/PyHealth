@@ -68,6 +68,27 @@ alpha into one level per class:
 
 Without the option, ``LABEL`` and the naive threshold method are the same method.
 
+Deployment-shift scenarios
+--------------------------
+
+A random patient split makes calibration and test exchangeable, the one setting split conformal
+prediction guarantees. :class:`~pyhealth.benchmarks.cpbench.scenarios.ShiftSplit` instead holds
+out whole groups of patients (hospitals, time periods, recording sites) as the test part and
+splits the rest at random into training and calibration, so calibration is source data and
+the test part is target data. The gap between nominal and observed coverage then measures the
+shift. Groups come from a registered dataset's shift axes (``site`` for eICU and PTB-XL,
+``temporal`` for MIMIC-IV), and the split's parameters name the dataset and axis rather than a
+path, so the scenario has the same identity on every machine.
+
+.. code-block:: yaml
+
+    split:
+      class: pyhealth.benchmarks.cpbench.scenarios.ShiftSplit
+      params: {dataset: mimic4, axis: temporal, test_groups: ["2017 - 2019"], ratios: [0.75, 0.25]}
+
+A suite's ``split`` takes either ``ratios`` (a random patient split) or ``params`` (passed to the
+split class, with the seed added).
+
 Cells and runs
 --------------
 
@@ -231,6 +252,12 @@ API Reference
 .. autofunction:: pyhealth.benchmarks.cpbench.protocol.compat.canary_suite
 
 .. autofunction:: pyhealth.benchmarks.cpbench.protocol.compat.format_matrix
+
+.. autoclass:: pyhealth.benchmarks.cpbench.scenarios.ShiftSplit
+
+.. autofunction:: pyhealth.benchmarks.cpbench.scenarios.patient_groups
+
+.. autofunction:: pyhealth.benchmarks.cpbench.scenarios.available_groups
 
 .. autoclass:: pyhealth.benchmarks.cpbench.protocol.SuiteSpec
     :members:

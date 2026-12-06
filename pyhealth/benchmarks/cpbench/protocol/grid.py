@@ -165,7 +165,11 @@ def expand(
                                 "protocol": {
                                     "split": {
                                         "class": split_class,
-                                        "params": {"ratios": list(suite.split.ratios), "seed": seed},
+                                        "params": (
+                                            {**dict(suite.split.params), "seed": seed}
+                                            if suite.split.params
+                                            else {"ratios": list(suite.split.ratios), "seed": seed}
+                                        ),
                                     },
                                     "seed": seed,
                                     "batch_size": suite.batch_size,

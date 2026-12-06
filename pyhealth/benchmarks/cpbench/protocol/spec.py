@@ -69,6 +69,7 @@ class DatasetEntry:
 class SplitSpec:
     cls: str = "pyhealth.datasets.PatientSplit"
     ratios: Tuple[float, ...] = (0.6, 0.2, 0.2)
+    params: Mapping[str, Any] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -193,11 +194,22 @@ def parse_suite(document: Mapping) -> SuiteSpec:
             raise ValueError(f"dataset {entry.name!r}: methods {sorted(unknown)} are not declared")
 
     split_raw = document.get("split") or {}
-    _only(split_raw, {"class", "ratios"}, set(), "suite split")
+    _only(split_raw, {"class", "ratios", "params"}, set(), "suite split")
+    split_params = split_raw.get("params")
+    if split_params is not None and "ratios" in split_raw:
+        raise ValueError("suite split: give ratios or params, not both")
+    if split_params is not None and not isinstance(split_params, Mapping):
+        raise ValueError("suite split: params must be a mapping")
     ratios = tuple(float(r) for r in split_raw.get("ratios", SplitSpec().ratios))
-    if len(ratios) not in (3, 4) or any(r <= 0 for r in ratios) or abs(sum(ratios) - 1) > 1e-9:
+    if split_params is None and (
+        len(ratios) not in (3, 4) or any(r <= 0 for r in ratios) or abs(sum(ratios) - 1) > 1e-9
+    ):
         raise ValueError(f"suite split: ratios must be 3 or 4 positive values summing to 1, got {ratios}")
-    split = SplitSpec(_dotted(split_raw.get("class", SplitSpec().cls), "suite split"), ratios)
+    split = SplitSpec(
+        _dotted(split_raw.get("class", SplitSpec().cls), "suite split"),
+        ratios,
+        dict(split_params or {}),
+    )
 
     batch_size = document.get("batch_size", 32)
     if not isinstance(batch_size, int) or batch_size < 1:
