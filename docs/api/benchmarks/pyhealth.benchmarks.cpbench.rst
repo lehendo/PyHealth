@@ -134,6 +134,7 @@ below contains its requirements and a complete example with all imports.
     :maxdepth: 2
 
     Dataset Registry <pyhealth.benchmarks.cpbench.registry>
+    Protocol and Suites <pyhealth.benchmarks.cpbench.protocol>
 
 Metrics
 -------
