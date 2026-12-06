@@ -6,6 +6,7 @@ from pathlib import Path
 
 from pyhealth.benchmarks import Evaluation, Result
 from pyhealth.benchmarks.cpbench.shared.classification import (
+    BATCH_PREFIX,
     predict_classification_sets,
     per_class_alpha,
     require_classification_model,
@@ -19,6 +20,7 @@ from pyhealth.benchmarks.cpbench.shared.evaluation_preparation import (
     require_protocol,
 )
 from pyhealth.benchmarks.cpbench.shared.model_outputs import save_predictions
+from pyhealth.benchmarks.cpbench.shared.subgroups import subgroup_summary
 from pyhealth.calib.predictionset import NeighborhoodLabel
 
 
@@ -41,6 +43,10 @@ def required_model_outputs(evaluation):
         if calibration.get("cal_embeddings") is None:
             fields["calibration"] += ("embed",)
 
+    subgroup = evaluation.params["method"].get("options", {}).get("subgroup_key")
+    if subgroup:
+        fields["test"] += (BATCH_PREFIX + subgroup,)
+
     return fields
 
 
@@ -49,9 +55,10 @@ def run(evaluation: Evaluation, cache_dir: Path | None) -> Result:
 
     Requires a multiclass or binary model and consistent label encodings.
     A binary model is scored as two classes, columns for labels 0 and 1. ``method.options``
-    accepts ``calibration_kwargs`` and ``per_class_alpha``, which turns a scalar
+    accepts ``calibration_kwargs``, ``per_class_alpha``, which turns a scalar
     ``alpha`` into one level per class (class-conditional calibration in methods that
-    support it, such as LABEL); LabelShift requires ``target_label_dist``
+    support it, such as LABEL), and ``subgroup_key``, the name of a sample field whose
+    groups get their own miscoverage (``worst_subgroup_miscoverage`` and friends); LabelShift requires ``target_label_dist``
     in encoded class order. Execution uses dataset order without test feedback.
     See :ref:`cpbench-fixed-calibration` for complete evaluation examples.
 
@@ -103,7 +110,7 @@ def run(evaluation: Evaluation, cache_dir: Path | None) -> Result:
         >>> result = run(evaluation, cache_dir=None)  # doctest: +SKIP
     """
     options = deepcopy(evaluation.params["method"].get("options", {}))
-    unknown = options.keys() - {"calibration_kwargs", "per_class_alpha"}
+    unknown = options.keys() - {"calibration_kwargs", "per_class_alpha", "subgroup_key"}
     if unknown:
         raise TypeError(f"unsupported method options: {sorted(unknown)}")
 
@@ -122,6 +129,13 @@ def run(evaluation: Evaluation, cache_dir: Path | None) -> Result:
 
     vocabulary = validate_label_encodings(model, splits)
 
+    subgroup = options.get("subgroup_key")
+    if subgroup and subgroup not in splits["test"][0]:
+        raise ValueError(
+            f"the test samples have no field {subgroup!r}; the task must keep the "
+            "subgroup field on every sample (it need not be a model feature)"
+        )
+
     method_params = dict(params["method"].get("params", {}))
     if options.get("per_class_alpha"):
         method_params["alpha"] = per_class_alpha(
@@ -132,8 +146,13 @@ def run(evaluation: Evaluation, cache_dir: Path | None) -> Result:
 
     predictor.eval()
     predictions = predict_classification_sets(
-        predictor, model, splits["test"], params["protocol"].get("batch_size", 32)
+        predictor,
+        model,
+        splits["test"],
+        params["protocol"].get("batch_size", 32),
+        extra_keys=(subgroup,) if subgroup else (),
     )
+    groups = predictions.pop(BATCH_PREFIX + subgroup) if subgroup else None
 
     validate_multiclass_predictions(predictions, len(vocabulary))
     result = score_multiclass_predictions(
@@ -142,10 +161,22 @@ def run(evaluation: Evaluation, cache_dir: Path | None) -> Result:
         vocabulary,
         model_predictions=getattr(model, "predictions_path", None),
     )
+    if groups is not None:
+        subgroup_metrics, subgroup_details = subgroup_summary(
+            predictions["y_true"], predictions["y_predset"], groups
+        )
+        result = replace(
+            result,
+            metrics={**result.metrics, **subgroup_metrics},
+            metadata={**result.metadata, "subgroup_key": subgroup, **subgroup_details},
+        )
 
     if cache_dir is not None:
         path = prediction_cache_path(params, cache_dir)
-        save_predictions(predictions, path)
+        save_predictions(
+            predictions if groups is None else {**predictions, BATCH_PREFIX + subgroup: groups},
+            path,
+        )
         result = replace(result, artifact=path)
 
     return result
