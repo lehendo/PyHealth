@@ -129,6 +129,11 @@ below contains its requirements and a complete example with all imports.
     CovariateLabel <pyhealth.benchmarks.cpbench.adapters.covariate_label>
     FavMac <pyhealth.benchmarks.cpbench.adapters.favmac>
 
+.. toctree::
+    :maxdepth: 2
+
+    Dataset Registry <pyhealth.benchmarks.cpbench.registry>
+
 Metrics
 -------
 

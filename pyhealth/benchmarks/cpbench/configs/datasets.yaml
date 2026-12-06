@@ -1,0 +1,70 @@
+# CPBench dataset registry. Structure only: no machine-specific paths live here.
+# Roots come from an explicit mapping, CPBENCH_ROOT_<NAME>, or the YAML file named by
+# CPBENCH_DATA_ROOTS (see pyhealth.benchmarks.cpbench.registry.datasets).
+#
+# shift_axes maps an axis name to the "table.column" it is derived from; the shift
+# splitters read it to build site / temporal scenarios. Axes are only declared when the
+# column exists in the released data.
+
+datasets:
+  mimic3:
+    dataset_class: MIMIC3Dataset
+    modality: ehr
+    root_marker: "ADMISSIONS.csv*"
+    tables_kwarg: tables
+    tables: [DIAGNOSES_ICD, PROCEDURES_ICD, PRESCRIPTIONS]
+    description: MIMIC-III clinical database; the root holds the CSV tables directly.
+
+  mimic4:
+    dataset_class: MIMIC4Dataset
+    modality: ehr
+    root_marker: "hosp/admissions.csv*"
+    root_kwarg: ehr_root
+    tables_kwarg: ehr_tables
+    tables: [patients, admissions, diagnoses_icd, procedures_icd, prescriptions]
+    shift_axes:
+      temporal: patients.anchor_year_group
+    description: MIMIC-IV EHR; the root is the version folder holding hosp/ and icu/.
+
+  eicu:
+    dataset_class: eICUDataset
+    modality: ehr
+    root_marker: "patient.csv*"
+    tables_kwarg: tables
+    tables: [diagnosis, medication, physicalexam]
+    shift_axes:
+      site: patient.hospitalid
+    description: eICU Collaborative Research Database; the root holds the CSV tables.
+
+  tuev:
+    dataset_class: TUEVDataset
+    modality: eeg
+    root_marker: eval
+    num_workers: 16
+    description: TUH EEG Events corpus; the root is the release's edf/ folder.
+
+  tuab:
+    dataset_class: TUABDataset
+    modality: eeg
+    root_marker: eval
+    num_workers: 16
+    description: TUH EEG Abnormal corpus; the root is the release's edf/ folder.
+
+  chestxray14:
+    dataset_class: ChestXray14Dataset
+    modality: imaging
+    root_marker: Data_Entry_2017_v2020.csv
+    init_kwargs:
+      download: false
+    description: NIH ChestX-ray14; the root holds the label CSV and images/.
+
+  ptbxl:
+    dataset_class: PTBXLDataset
+    modality: ecg
+    root_marker: ptbxl_database.csv
+    init_kwargs:
+      sampling_rate: 100
+      metadata_cache_dir: "{cache_root}/metadata/ptbxl"
+    shift_axes:
+      site: ptbxl_database.site
+    description: PTB-XL 12-lead ECG; the root is the version folder (for example 1.0.3).
