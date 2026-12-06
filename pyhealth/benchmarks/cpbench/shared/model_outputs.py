@@ -185,7 +185,7 @@ def _validate_predictions(predictions, metadata):
                 raise ValueError("model prediction field names must not contain '/'")
             values = np.asarray(values)
             if name.startswith(BATCH_PREFIX):
-                _validate_batch_field(role, name, values, len(truth))
+                _validate_batch_field(role, name, values)
                 continue
             if not np.issubdtype(values.dtype, np.number) and values.dtype != np.bool_:
                 raise ValueError(f"{role}.{name} must contain numeric encoded outputs")
@@ -219,11 +219,9 @@ def _validate_predictions(predictions, metadata):
                     raise ValueError(f"{role}.y_prob rows must sum to one")
 
 
-def _validate_batch_field(role, name, values, count):
+def _validate_batch_field(role, name, values):
     if len(name) == len(BATCH_PREFIX):
         raise ValueError(f"{role}: a batch field needs a name after {BATCH_PREFIX!r}")
-    if values.ndim == 0 or len(values) != count:
-        raise ValueError(f"{role}.{name} must hold one value per sample")
     if values.dtype.kind not in "iufbU":
         raise ValueError(
             f"{role}.{name} must be numeric, boolean or text, got {values.dtype}"
