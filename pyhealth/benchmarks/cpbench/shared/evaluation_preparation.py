@@ -243,6 +243,46 @@ def require_protocol(protocol, *, order, feedback):
 # --- Datasets and models ---
 
 
+DATASET_REF_PREFIX = "@dataset."
+
+
+def resolve_dataset_refs(params, dataset):
+    """Replace ``"@dataset.<attribute>"`` values with that attribute of the dataset.
+
+    Some tasks need a file that belongs to the dataset (PTB-XL tasks take the path of
+    ``scp_statements.csv``). A suite cannot hold that path, since it differs between
+    machines and would change the evaluation's identity. It writes the reference
+    instead, and the harness reads the attribute once the dataset exists. Only whole
+    string values are references; the evaluation keeps the reference, not its value.
+
+    Examples:
+        >>> from types import SimpleNamespace
+        >>> dataset = SimpleNamespace(scp_statements_path="/data/scp.csv")
+        >>> resolve_dataset_refs(
+        ...     {"scp_statements_path": "@dataset.scp_statements_path", "length": 288},
+        ...     dataset,
+        ... )
+        {'scp_statements_path': '/data/scp.csv', 'length': 288}
+        >>> resolve_dataset_refs({"path": "@dataset.missing"}, dataset)
+        Traceback (most recent call last):
+            ...
+        ValueError: task parameter 'path' refers to dataset attribute 'missing', which SimpleNamespace does not have
+    """
+    resolved = {}
+    for name, value in params.items():
+        if isinstance(value, str) and value.startswith(DATASET_REF_PREFIX):
+            attribute = value[len(DATASET_REF_PREFIX) :]
+            if attribute.startswith("_") or not hasattr(dataset, attribute):
+                raise ValueError(
+                    f"task parameter {name!r} refers to dataset attribute "
+                    f"{attribute!r}, which {type(dataset).__name__} does not have"
+                )
+            value = getattr(dataset, attribute)
+        resolved[name] = value
+
+    return resolved
+
+
 def load_splits(dataset_spec, task_spec, split_spec, *, schema=None, cache_dir=None):
     """Name three split outputs train/calibration/test, or four with validation second.
 
@@ -258,7 +298,19 @@ def load_splits(dataset_spec, task_spec, split_spec, *, schema=None, cache_dir=N
         >>> sorted(splits)
         ['calibration', 'test', 'train']
     """
-    task = task_spec["class"](**task_spec.get("params", {}))
+    dataset_params = dict(dataset_spec.get("params", {}))
+    dataset_class = dataset_spec["class"]
+    if (
+        cache_dir is not None
+        and isinstance(dataset_class, type)
+        and issubclass(dataset_class, BaseDataset)
+    ):
+        dataset_params["cache_dir"] = str(cache_dir)
+
+    dataset = dataset_class(**dataset_params)
+    task = task_spec["class"](
+        **resolve_dataset_refs(task_spec.get("params", {}), dataset)
+    )
     processors = {}
     if schema is not None:
         if (
@@ -281,16 +333,6 @@ def load_splits(dataset_spec, task_spec, split_spec, *, schema=None, cache_dir=N
     if not isinstance(splitter, Split):
         raise TypeError("protocol.split must construct a PyHealth Split")
 
-    dataset_params = dict(dataset_spec.get("params", {}))
-    dataset_class = dataset_spec["class"]
-    if (
-        cache_dir is not None
-        and isinstance(dataset_class, type)
-        and issubclass(dataset_class, BaseDataset)
-    ):
-        dataset_params["cache_dir"] = str(cache_dir)
-
-    dataset = dataset_class(**dataset_params)
     if cache_dir is not None and isinstance(dataset, BaseDataset):
         # Native caches already identify preprocessing by task and training split.
         # Supplying those same processors explicitly would create a second cache.
