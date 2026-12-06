@@ -191,6 +191,7 @@ class ClusterLabel(SetPredictor):
         debug: bool = False,
         raps_lambda: float = 0.1,
         raps_kreg: int = 1,
+        saps_lambda: float = 0.1,
         **kwargs,
     ) -> None:
         super().__init__(model, **kwargs)
@@ -216,6 +217,7 @@ class ClusterLabel(SetPredictor):
         self.score_type = score_type
         self.raps_lambda = raps_lambda
         self.raps_kreg = raps_kreg
+        self.saps_lambda = saps_lambda
 
         # Store alpha
         alpha = normalize_alpha(alpha)
@@ -322,6 +324,7 @@ class ClusterLabel(SetPredictor):
             rng=self.rng,
             raps_lambda=self.raps_lambda,
             raps_kreg=self.raps_kreg,
+            saps_lambda=self.saps_lambda,
         )
 
         # Compute cluster-specific thresholds
@@ -425,6 +428,7 @@ class ClusterLabel(SetPredictor):
             rng=self.rng,
             raps_lambda=self.raps_lambda,
             raps_kreg=self.raps_kreg,
+            saps_lambda=self.saps_lambda,
         )
         nc_scores = torch.as_tensor(
             nc_scores, device=pred["y_prob"].device, dtype=pred["y_prob"].dtype

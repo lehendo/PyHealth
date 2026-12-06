@@ -17,10 +17,13 @@ Score these sets with :func:`pyhealth.metrics.binary_metrics_fn`; see
 nonconformity/conformity score used for calibration and set construction:
 ``"threshold"`` (the default, unchanged from prior releases),
 ``"aps"`` (Adaptive Prediction Sets, Romano, Sesia, and Candes 2020), which
-adapts the prediction set size to the model's per-input confidence, or
+adapts the prediction set size to the model's per-input confidence,
 ``"raps"`` (Regularized Adaptive Prediction Sets, Angelopoulos et al. 2021),
 which adds a penalty for low-ranked classes and takes hyperparameters
-``raps_lambda`` (default 0.1) and ``raps_kreg`` (default 1). See
+``raps_lambda`` (default 0.1) and ``raps_kreg`` (default 1), or
+``"saps"`` (Sorted Adaptive Prediction Sets, Huang et al. 2024), which keeps
+only the maximum probability and the label ranking and takes the ranking
+weight ``saps_lambda`` (default 0.1). See
 :mod:`pyhealth.calib.predictionset.scores` for the exact score formulas.
 ``SCRIB`` and ``FavMac`` are not included since their calibration
 procedures aren't a score-then-quantile pattern.
