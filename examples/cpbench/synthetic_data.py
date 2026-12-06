@@ -34,6 +34,8 @@ class SyntheticDataset:
     changes the actual generated samples.
     mode is this constructor's argument, not a general CPBench dataset setting.
     seed controls feature noise, independently of the split and evaluation seeds.
+    groups=N adds a text ``group`` field (g0, g1, ...) that is not a model
+    feature, standing in for demographic or site attributes.
 
     Role prefixes make explicit SubjectSplit examples convenient. PatientSplit
     can instead assign any patients to parts using ratios and its own seed;
@@ -49,6 +51,7 @@ class SyntheticDataset:
         mode="multiclass",
         uniform=False,
         test_class=None,
+        groups=None,
     ):
         rng = np.random.default_rng(seed)
         self.samples = []
@@ -66,14 +69,15 @@ class SyntheticDataset:
                 x = np.zeros(3) if uniform else rng.normal(size=3)
                 if not uniform:
                     x[label] += 2
-                self.samples.append(
-                    {
-                        "patient_id": f"{role}-{i}",
-                        "record_id": f"{role}-{i}",
-                        "x": x.tolist(),
-                        "label": label,
-                    }
-                )
+                sample = {
+                    "patient_id": f"{role}-{i}",
+                    "record_id": f"{role}-{i}",
+                    "x": x.tolist(),
+                    "label": label,
+                }
+                if groups:
+                    sample["group"] = f"g{i % groups}"
+                self.samples.append(sample)
 
     def set_task(self, task, *, split, input_processors=None, output_processors=None):
         samples = [row for sample in self.samples for row in task(sample)]
