@@ -159,6 +159,16 @@ A dataset entry's task may add record fields to every sample, for ``subgroup_key
 
 .. autoclass:: pyhealth.benchmarks.cpbench.shared.sample_attributes.WithSampleAttributes
 
+Timing
+------
+
+Run records keep ``calibration_seconds`` and ``prediction_seconds`` of the method under
+``timing``, and report rows give their means over successful runs. With cached model
+outputs these are the times of the conformal procedure alone; a tuned method's times
+include its candidates.
+
+.. autofunction:: pyhealth.benchmarks.cpbench.protocol.timing.method_timing
+
 Judging coverage
 ----------------
 
