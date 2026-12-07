@@ -95,6 +95,17 @@ false negative rate the target ``alpha`` bounds that rate instead.
 
 .. autofunction:: pyhealth.benchmarks.cpbench.shared.set_metrics.multilabel_set_metrics
 
+Segmentation
+------------
+
+``ConformalRiskControl`` runs on segmentation tasks with ``options: {segmentation: true}``,
+calibrating the share of each image's true foreground that the predicted mask misses.
+The metrics are ``false_negative_rate``, ``false_discovery_rate``,
+``miscoverage_overall_ps``, ``empty_rate``, ``set_size`` (predicted pixels) and
+``predicted_fraction``.
+
+.. autofunction:: pyhealth.benchmarks.cpbench.adapters.segmentation.mask_metrics
+
 Regression
 ----------
 

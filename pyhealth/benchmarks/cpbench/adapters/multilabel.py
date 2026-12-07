@@ -21,6 +21,7 @@ from pyhealth.benchmarks.cpbench.shared.set_metrics import (
 )
 from pyhealth.metrics import multilabel_metrics_fn
 
+from . import segmentation
 from .favmac import validate_multilabel_predictions
 
 
@@ -43,6 +44,9 @@ def run(evaluation: Evaluation, cache_dir: Path | None) -> Result:
     ``false_discovery_rate`` and ``empty_rate``. ``method.options`` accepts only
     ``calibration_kwargs``. Execution uses dataset order without feedback.
 
+    ``method.options.segmentation: true`` runs a segmentation model instead (see
+    :mod:`~pyhealth.benchmarks.cpbench.adapters.segmentation`).
+
     Split sizes are recorded, so reports judge coverage, only when the method's
     ``loss`` is ``"miscoverage"``: with the false negative rate the target is not a
     coverage level.
@@ -51,6 +55,8 @@ def run(evaluation: Evaluation, cache_dir: Path | None) -> Result:
         >>> result = run(evaluation, cache_dir=None)  # doctest: +SKIP
     """
     options = deepcopy(evaluation.params["method"].get("options", {}))
+    if options.get("segmentation"):
+        return segmentation.run(evaluation, cache_dir)
     unknown = options.keys() - {"calibration_kwargs"}
     if unknown:
         raise TypeError(f"unsupported method options: {sorted(unknown)}")
