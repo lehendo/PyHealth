@@ -1,6 +1,5 @@
 """FavMac: additive set functions, greedy ordering, float-safe cost comparisons, cost control."""
 
-import logging
 import unittest
 from unittest import mock
 
@@ -10,9 +9,6 @@ import torch
 from pyhealth.calib.predictionset import FavMac
 from pyhealth.calib.predictionset.favmac import AdditiveSetFunction
 from pyhealth.calib.predictionset.favmac.core import FavMac_GreedyRatio
-
-logging.disable(logging.CRITICAL)
-
 
 class MultilabelModel(torch.nn.Module):
     """Passes logits straight through, so tests control the predicted probabilities."""
