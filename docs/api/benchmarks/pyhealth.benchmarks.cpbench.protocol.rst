@@ -111,6 +111,19 @@ revealed after its own prediction, and suites set this feedback automatically. T
 stream is in dataset order unless ``options: {order_by: ...}`` sorts it, by a sample
 field or by a registry shift axis such as ``{dataset: mimic4, axis: temporal}``.
 
+Survival
+--------
+
+``ConformalizedSurvivalDistribution`` runs on tasks whose model returns survival curves,
+such as ``SurvivalMDN``. It reports lower bounds on survival time and calibrated curves:
+``miscoverage_lower``, ``miscoverage_upper``, ``miscoverage_ipcw``, ``mean_lower_bound``,
+``median_lower_bound``, ``concordance``, ``ibs``, ``d_calibration_statistic`` and
+``d_calibration_p_value``. A ``raw_`` prefix scores the model before calibration.
+Censoring hides some outcomes, so these cells get no ``meets_target`` verdict, and
+tuning is not available.
+
+.. autofunction:: pyhealth.benchmarks.cpbench.adapters.survival.survival_metrics
+
 Judging coverage
 ----------------
 

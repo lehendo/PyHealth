@@ -5,6 +5,7 @@ from pathlib import Path
 from pyhealth.benchmarks import Evaluation, Result
 from pyhealth.calib.predictioninterval import (
     ConformalizedQuantileRegressor,
+    ConformalizedSurvivalDistribution,
     NormalizedResidualRegressor,
     SplitConformalRegressor,
 )
@@ -33,6 +34,7 @@ from . import (
     multilabel,
     online,
     regression,
+    survival,
 )
 
 ADAPTERS = {
@@ -49,6 +51,7 @@ ADAPTERS = {
     SplitConformalRegressor: regression,
     NormalizedResidualRegressor: regression,
     ConformalizedQuantileRegressor: regression,
+    ConformalizedSurvivalDistribution: survival,
     ClusterLabel: cluster_label,
     CovariateLabel: covariate_label,
     GroupConditionalConformal: group_conditional,
