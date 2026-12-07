@@ -103,7 +103,8 @@ def validate_evaluation(*, dataset, task, model, method, metrics, protocol):
     """Validate configuration before adapter dispatch or model/data preparation.
 
     Requires dataset, task, model, method, metrics and protocol blocks. The model
-    supplies training settings; generated artifact paths are not accepted. Split
+    supplies training settings; ``task.attributes`` may add patient record fields to
+    samples. Generated artifact paths are not accepted. Split
     outputs use train/calibration/test, with optional validation second.
     See :ref:`cpbench-guide` for a complete evaluation.
 
@@ -111,7 +112,8 @@ def validate_evaluation(*, dataset, task, model, method, metrics, protocol):
         >>> validate_evaluation(**evaluation.params)  # doctest: +SKIP
     """
     _component(dataset, "dataset")
-    _component(task, "task")
+    _component(task, "task", {"attributes"})
+    _mapping(task.get("attributes", {}), "task.attributes")
     _component(model, "model", {"training"})
     _mapping(model.get("training"), "model.training")
     _component(method, "method", {"options"})
