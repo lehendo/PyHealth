@@ -103,6 +103,13 @@ Regression
 ``miscoverage_overall_ps``, ``interval_width``, ``median_interval_width`` and ``mae``,
 all in the label's original units. ``set_size`` is the mean width, so tuning works.
 
+Online methods
+--------------
+
+``AdaptiveConformalInference`` processes the test part as a stream: each label is
+revealed after its own prediction, and suites set this feedback automatically. The
+stream is in dataset order, which is not necessarily time order.
+
 Judging coverage
 ----------------
 

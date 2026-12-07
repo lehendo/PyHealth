@@ -222,7 +222,9 @@ def expand(
                                     "batch_size": suite.batch_size,
                                     "device": suite.device,
                                     "order": "dataset",
-                                    "feedback": "none",
+                                    "feedback": "immediate"
+                                    if getattr(method_class, "requires_feedback", False)
+                                    else "none",
                                 },
                             }
                         )
