@@ -85,6 +85,16 @@ metric has ``mean``, ``ci95`` (the half-width of a 95% t-interval over seeds) an
 
 .. autofunction:: pyhealth.benchmarks.cpbench.shared.set_metrics.set_metrics
 
+Multilabel set predictors
+-------------------------
+
+``ConformalRiskControl`` runs on multilabel tasks. Besides PyHealth's multilabel
+metrics, a suite can request ``false_negative_rate``, ``false_discovery_rate`` and
+``empty_rate``. Coverage columns are added only for ``loss: miscoverage``; with the
+false negative rate the target ``alpha`` bounds that rate instead.
+
+.. autofunction:: pyhealth.benchmarks.cpbench.shared.set_metrics.multilabel_set_metrics
+
 Judging coverage
 ----------------
 
