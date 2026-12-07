@@ -201,7 +201,11 @@ def parse_suite(document: Mapping) -> SuiteSpec:
     datasets = tuple(_dataset(d) for d in document["datasets"])
     if not datasets:
         raise ValueError("suite: needs at least one dataset")
-    _unique((f"{d.name}/{d.profile}" for d in datasets), "suite datasets")
+    # one dataset may appear with several tasks; this is the identity of a result cell
+    _unique(
+        (f"{d.name}/{d.profile}/{d.task.path.rsplit('.', 1)[-1]}" for d in datasets),
+        "suite datasets",
+    )
     declared = {m.name for m in methods}
     for entry in datasets:
         unknown = set(entry.methods or ()) - declared
