@@ -24,7 +24,15 @@ from pyhealth.calib.predictionset.base_conformal import _query_quantile
 from pyhealth.calib.utils import prepare_numpy_dataset
 from pyhealth.models import BaseModel
 
-__all__ = ["SplitConformalRegressor", "NormalizedResidualRegressor", "ConformalizedQuantileRegressor"]
+from .enbpi import EnbPI, bootstrap_indices
+
+__all__ = [
+    "SplitConformalRegressor",
+    "NormalizedResidualRegressor",
+    "ConformalizedQuantileRegressor",
+    "EnbPI",
+    "bootstrap_indices",
+]
 
 
 class _IntervalPredictor(SetPredictor):
