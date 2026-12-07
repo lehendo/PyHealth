@@ -19,9 +19,17 @@ from pyhealth.benchmarks.cpbench.shared.evaluation_preparation import (
     prepare_evaluation,
     require_protocol,
 )
-from pyhealth.benchmarks.cpbench.shared.model_outputs import save_predictions
+from pyhealth.benchmarks.cpbench.shared.label_shift import (
+    SOURCES,
+    target_label_distribution,
+)
+from pyhealth.benchmarks.cpbench.shared.model_outputs import (
+    collect_model_predictions,
+    save_predictions,
+)
 from pyhealth.benchmarks.cpbench.shared.subgroups import subgroup_summary
-from pyhealth.calib.predictionset import NeighborhoodLabel
+from pyhealth.calib.predictionset import LabelShift, NeighborhoodLabel
+from pyhealth.calib.utils import binary_to_two_columns
 
 
 def required_model_outputs(evaluation):
@@ -59,7 +67,9 @@ def run(evaluation: Evaluation, cache_dir: Path | None) -> Result:
     ``alpha`` into one level per class (class-conditional calibration in methods that
     support it, such as LABEL), and ``subgroup_key``, the name of a sample field whose
     groups get their own miscoverage (``worst_subgroup_miscoverage`` and friends); LabelShift requires ``target_label_dist``
-    in encoded class order. Execution uses dataset order without test feedback.
+    in encoded class order, given in ``calibration_kwargs`` or estimated with
+    ``target_label_dist: bbse`` (from unlabeled test predictions) or ``oracle`` (from
+    test labels, a reference). Execution uses dataset order without test feedback.
     See :ref:`cpbench-fixed-calibration` for complete evaluation examples.
 
     Complete example (run from the repository root)::
@@ -110,11 +120,21 @@ def run(evaluation: Evaluation, cache_dir: Path | None) -> Result:
         >>> result = run(evaluation, cache_dir=None)  # doctest: +SKIP
     """
     options = deepcopy(evaluation.params["method"].get("options", {}))
-    unknown = options.keys() - {"calibration_kwargs", "per_class_alpha", "subgroup_key"}
+    unknown = options.keys() - {
+        "calibration_kwargs", "per_class_alpha", "subgroup_key", "target_label_dist"
+    }
     if unknown:
         raise TypeError(f"unsupported method options: {sorted(unknown)}")
 
     calibration_kwargs = options.get("calibration_kwargs")
+    source = options.get("target_label_dist")
+    if source is not None:
+        if evaluation.params["method"]["class"] is not LabelShift:
+            raise ValueError("only LabelShift takes options.target_label_dist")
+        if source not in SOURCES:
+            raise ValueError(f"target_label_dist must be one of {SOURCES}, got {source!r}")
+        if "target_label_dist" in (calibration_kwargs or {}):
+            raise ValueError("give target_label_dist in calibration_kwargs or options, not both")
 
     require_protocol(evaluation.params["protocol"], order="dataset", feedback="none")
 
@@ -142,6 +162,22 @@ def run(evaluation: Evaluation, cache_dir: Path | None) -> Result:
             method_params.get("alpha"), len(vocabulary)
         )
     predictor = params["method"]["class"](model, **method_params)
+    estimated = {}
+    if source is not None:
+        parts = collect_model_predictions(
+            model,
+            splits,
+            {"calibration": ("y_prob",), "test": ("y_prob",)},
+            params["protocol"].get("batch_size", 32),
+        )
+        if model.mode == "binary":
+            for part in parts.values():
+                part["y_prob"] = binary_to_two_columns(part["y_prob"])
+        target = target_label_distribution(
+            source, parts["calibration"], parts["test"], len(vocabulary)
+        )
+        calibration_kwargs = {**(calibration_kwargs or {}), "target_label_dist": target}
+        estimated = {"target_label_source": source, "target_label_dist": target.tolist()}
     predictor.calibrate(splits["calibration"], **(calibration_kwargs or {}))
 
     predictor.eval()
@@ -163,6 +199,8 @@ def run(evaluation: Evaluation, cache_dir: Path | None) -> Result:
         n_calibration=len(splits["calibration"]),
         alpha=evaluation.params["method"].get("params", {}).get("alpha"),
     )
+    if estimated:
+        result = replace(result, metadata={**result.metadata, **estimated})
     if groups is not None:
         subgroup_metrics, subgroup_details = subgroup_summary(
             predictions["y_true"], predictions["y_predset"], groups

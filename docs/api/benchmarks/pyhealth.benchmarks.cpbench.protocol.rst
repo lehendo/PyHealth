@@ -136,6 +136,15 @@ same architecture trained with the event indicator flipped.
 
 .. autofunction:: pyhealth.benchmarks.cpbench.adapters.survival.survival_metrics
 
+Label shift
+-----------
+
+``LabelShift`` needs the test class frequencies. A suite sets
+``options: {target_label_dist: bbse}`` to estimate them from unlabeled test predictions,
+or ``oracle`` to take them from the test labels as a reference.
+
+.. autofunction:: pyhealth.benchmarks.cpbench.shared.label_shift.target_label_distribution
+
 Judging coverage
 ----------------
 
