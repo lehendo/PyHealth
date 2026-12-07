@@ -27,6 +27,8 @@ confidence levels:
 - :class:`~pyhealth.calib.predictionset.ClusterLabel`: K-means cluster-based conformal prediction
 - :class:`~pyhealth.calib.predictionset.NeighborhoodLabel`: Neighborhood Conformal Prediction (NCP)
 
+- :class:`~pyhealth.calib.predictionset.AdaptiveConformalInference`: Online prediction sets that adapt under distribution shift
+
 Getting Started
 ---------------
 
