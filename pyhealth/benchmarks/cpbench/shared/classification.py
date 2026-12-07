@@ -119,6 +119,12 @@ def validate_label_encodings(model, splits):
         raise ValueError("the label must not be a model feature")
 
     vocabulary = model.dataset.output_processors[label_key].label_vocab
+    if getattr(model, "mode", None) == "multiclass" and len(vocabulary) < 2:
+        # every method would "succeed" on such a problem and report nothing
+        raise ValueError(
+            f"the training split has only {len(vocabulary)} class; a multiclass "
+            "evaluation needs at least two (a development subset can hold one class)"
+        )
 
     for name, dataset in splits.items():
         processor = dataset.output_processors.get(label_key)
