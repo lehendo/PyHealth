@@ -536,7 +536,13 @@ class GAMENet(BaseModel):
         queries = self.query(patient_representations)
 
         # get current drugs (labels): [batch, num_drugs]
-        y_true = kwargs[self.label_key].to(self.device)
+        y_true = kwargs.get(self.label_key)
+        # the labels only enter the loss: without them, a placeholder target
+        target = (
+            torch.zeros(queries.size(0), self.label_size, device=self.device)
+            if y_true is None
+            else y_true.to(self.device)
+        )
 
         batch_size = queries.size(0)
         num_visits = queries.size(1)
@@ -563,10 +569,12 @@ class GAMENet(BaseModel):
         # [batch, visits]
         mask = (embedded["conditions"].sum(dim=-1) != 0).any(dim=-1)
 
-        loss, y_prob = self.gamenet(queries, prev_drugs, y_true, mask)
+        loss, y_prob = self.gamenet(queries, prev_drugs, target, mask)
 
+        if y_true is None:
+            return {"y_prob": y_prob}
         return {
             "loss": loss,
             "y_prob": y_prob,
-            "y_true": y_true,
+            "y_true": target,
         }
