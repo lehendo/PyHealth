@@ -8,7 +8,7 @@ split: {class: pyhealth.datasets.PatientSplit, ratios: [0.6, 0.1, 0.3]}  # train
 redraws: {count: 20, calibration_fraction: 0.5}
 batch_size: 64
 device: cuda
-metrics: [accuracy, ECE, miscoverage_overall_ps, miscoverage_ps, set_size, empty_rate, singleton_rate, singleton_accuracy, worst_class_coverage, class_coverage_gap, size_stratified_coverage_violation]
+metrics: [accuracy, ECE, miscoverage_overall_ps, miscoverage_ps, set_size, empty_rate, singleton_rate, singleton_accuracy, worst_class_coverage, class_coverage_gap, size_stratified_coverage_violation, worst_slab_coverage]
 methods:
   - {name: naive_threshold, class: pyhealth.calib.predictionset.BaseConformal, params: {score_type: threshold}}
   - {name: naive_aps, class: pyhealth.calib.predictionset.BaseConformal, params: {score_type: aps}}

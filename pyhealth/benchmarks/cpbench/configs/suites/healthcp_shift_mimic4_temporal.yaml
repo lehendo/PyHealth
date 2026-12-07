@@ -10,7 +10,7 @@ split:
 redraws: {count: 20, calibration_fraction: 0.5, calibrate_on: [source, pool]}
 batch_size: 64
 device: cuda
-metrics: [accuracy, miscoverage_overall_ps, miscoverage_ps, set_size, worst_class_coverage]
+metrics: [accuracy, miscoverage_overall_ps, miscoverage_ps, set_size, worst_class_coverage, worst_slab_coverage]
 methods:
   - {name: naive_aps, class: pyhealth.calib.predictionset.BaseConformal, params: {score_type: aps}}
   - {name: label, class: pyhealth.calib.predictionset.LABEL}
