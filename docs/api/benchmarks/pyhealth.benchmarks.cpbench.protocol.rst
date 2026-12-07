@@ -187,6 +187,16 @@ through its online update and then the test split. Members are cached and shared
 re-draws of a seed. It uses each test outcome after predicting it, like
 ``AdaptiveConformalInference``.
 
+Generation
+----------
+
+``ConformalLanguageModeling`` runs on next-visit code generation with ``GPT2`` and the
+``EHRSequenceGenerationMIMIC4`` task. A visit sample is admissible when its code overlap
+with the recorded visit reaches ``options.judge.threshold``, so results depend on that
+judge; report it with them.
+
+.. autofunction:: pyhealth.benchmarks.cpbench.adapters.generation.run
+
 Judging coverage
 ----------------
 

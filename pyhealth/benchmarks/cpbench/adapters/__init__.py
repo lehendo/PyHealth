@@ -4,6 +4,7 @@ from pathlib import Path
 
 from pyhealth.benchmarks import Evaluation, Result
 from pyhealth.benchmarks.cpbench.shared.worst_slab import run_with_worst_slab
+from pyhealth.calib.generation import ConformalLanguageModeling
 from pyhealth.calib.predictioninterval import (
     ConformalizedQuantileRegressor,
     ConformalizedSurvivalDistribution,
@@ -34,6 +35,7 @@ from . import (
     enbpi,
     favmac,
     fixed_calibration,
+    generation,
     group_conditional,
     multilabel,
     online,
@@ -58,6 +60,7 @@ ADAPTERS = {
     ConformalizedSurvivalDistribution: survival,
     DRCOSARC: survival,
     EnbPI: enbpi,
+    ConformalLanguageModeling: generation,
     ClusterLabel: cluster_label,
     CovariateLabel: covariate_label,
     GroupConditionalConformal: group_conditional,
