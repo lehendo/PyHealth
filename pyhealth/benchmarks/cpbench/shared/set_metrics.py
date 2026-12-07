@@ -20,6 +20,7 @@ A metric that is undefined (no singletons, or no target ``alpha``) is NaN.
 """
 
 import numpy as np
+from sklearn.metrics import roc_auc_score
 
 SET_METRICS = (
     "empty_rate",
@@ -107,16 +108,33 @@ def set_metrics(y_true, y_predset, names, alpha=None):
     return {name: float(values[name]()) for name in names}
 
 
-MULTILABEL_METRICS = ("false_negative_rate", "false_discovery_rate", "empty_rate")
+MULTILABEL_METRICS = (
+    "false_negative_rate",
+    "false_discovery_rate",
+    "empty_rate",
+    "label_auroc",
+)
 
 
-def multilabel_set_metrics(y_true, y_predset, names):
+def _label_auroc(truth, y_prob):
+    if y_prob is None:
+        raise ValueError("label_auroc needs the model's probabilities")
+    scores = np.asarray(y_prob, dtype=float)
+    columns = np.flatnonzero(truth.any(axis=0) & ~truth.all(axis=0))
+    if len(columns) == 0:
+        return float("nan")
+    return np.mean([roc_auc_score(truth[:, c], scores[:, c]) for c in columns])
+
+
+def multilabel_set_metrics(y_true, y_predset, names, y_prob=None):
     """Set metrics for multilabel predictions, each averaged over samples.
 
     ``false_negative_rate`` is the share of a sample's true labels missing from its
     set (0 for a sample without true labels), the loss conformal risk control bounds.
     ``false_discovery_rate`` is the share of a set's labels that are not true (0 for
-    an empty set). ``empty_rate`` is the share of empty sets.
+    an empty set). ``empty_rate`` is the share of empty sets. ``label_auroc`` is the
+    model's quality, not the sets': the AUROC of ``y_prob`` averaged over the labels
+    that are both present and absent among the samples (NaN if there is none).
 
     Examples:
         >>> out = multilabel_set_metrics(
@@ -141,6 +159,7 @@ def multilabel_set_metrics(y_true, y_predset, names):
             (sets & ~truth).sum(axis=1) / np.maximum(sizes, 1)
         ),
         "empty_rate": lambda: np.mean(sizes == 0),
+        "label_auroc": lambda: _label_auroc(truth, y_prob),
     }
 
     return {name: float(values[name]()) for name in names}

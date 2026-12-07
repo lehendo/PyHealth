@@ -145,7 +145,9 @@ def run(evaluation: Evaluation, cache_dir: Path | None) -> Result:
     extra = [name for name in names if name in MULTILABEL_METRICS]
     if extra:
         metrics.update(
-            multilabel_set_metrics(predictions["y_true"], predictions["y_predset"], extra)
+            multilabel_set_metrics(
+                predictions["y_true"], predictions["y_predset"], extra, predictions["y_prob"]
+            )
         )
     metadata = {"class_labels": sorted(vocabulary, key=vocabulary.get)}
     if getattr(model, "predictions_path", None) is not None:
