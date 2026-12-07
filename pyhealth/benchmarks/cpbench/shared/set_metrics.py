@@ -105,3 +105,42 @@ def set_metrics(y_true, y_predset, names, alpha=None):
     }
 
     return {name: float(values[name]()) for name in names}
+
+
+MULTILABEL_METRICS = ("false_negative_rate", "false_discovery_rate", "empty_rate")
+
+
+def multilabel_set_metrics(y_true, y_predset, names):
+    """Set metrics for multilabel predictions, each averaged over samples.
+
+    ``false_negative_rate`` is the share of a sample's true labels missing from its
+    set (0 for a sample without true labels), the loss conformal risk control bounds.
+    ``false_discovery_rate`` is the share of a set's labels that are not true (0 for
+    an empty set). ``empty_rate`` is the share of empty sets.
+
+    Examples:
+        >>> out = multilabel_set_metrics(
+        ...     [[1, 1], [0, 0]], [[1, 0], [0, 1]],
+        ...     ["false_negative_rate", "false_discovery_rate"],
+        ... )
+        >>> out["false_negative_rate"], out["false_discovery_rate"]
+        (0.25, 0.5)
+    """
+    unknown = set(names) - set(MULTILABEL_METRICS)
+    if unknown:
+        raise ValueError(f"unknown multilabel set metrics: {sorted(unknown)}")
+    truth = np.asarray(y_true) > 0.5
+    sets = np.asarray(y_predset) > 0.5
+    positives = truth.sum(axis=1)
+    sizes = sets.sum(axis=1)
+    values = {
+        "false_negative_rate": lambda: np.mean(
+            (truth & ~sets).sum(axis=1) / np.maximum(positives, 1)
+        ),
+        "false_discovery_rate": lambda: np.mean(
+            (sets & ~truth).sum(axis=1) / np.maximum(sizes, 1)
+        ),
+        "empty_rate": lambda: np.mean(sizes == 0),
+    }
+
+    return {name: float(values[name]()) for name in names}

@@ -159,9 +159,7 @@ class TestCovariateAdapter(unittest.TestCase):
         # Exported but not yet benchmarked, mapped to the reason. Anything new that
         # is exported must get an adapter or an entry here. Empty: every exported
         # prediction-set class has an adapter.
-        not_yet_supported = {
-            predictionset.ConformalRiskControl: "multilabel adapter not built yet",
-        }
+        not_yet_supported = {}
         self.assertFalse(not_yet_supported.keys() & ADAPTERS.keys(), "stale entry")
         self.assertEqual(methods - ADAPTERS.keys() - not_yet_supported.keys(), set())
 
