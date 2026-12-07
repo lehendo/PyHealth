@@ -1,0 +1,45 @@
+# HealthCP-Bench suite. DRAFT: model choices and training lengths are placeholders
+# that have not been tuned or validated at full scale.
+name: healthcp_multilabel
+description: "Multilabel risk control across modalities"
+seeds: [42, 43, 44, 45, 46]
+alphas: [0.01, 0.05, 0.1, 0.2]
+split: {class: pyhealth.datasets.PatientSplit, ratios: [0.6, 0.1, 0.3]}  # train, tune, held out
+redraws: {count: 20, calibration_fraction: 0.5}
+batch_size: 64
+device: cuda
+metrics: [set_size, false_negative_rate, false_discovery_rate, empty_rate]
+methods:
+  - {name: crc, class: pyhealth.calib.predictionset.ConformalRiskControl}
+  - {name: ltt, class: pyhealth.calib.predictionset.LearnThenTest}
+  - {name: favmac, class: pyhealth.calib.predictionset.FavMac}
+datasets:
+  - name: mimic4
+    task:
+      class: pyhealth.tasks.DrugRecommendationMIMIC4
+    models:
+      - name: rnn
+        class: pyhealth.models.RNN
+        params: {embedding_dim: 128, hidden_dim: 128}
+        training: {epochs: 10}
+      - name: transformer
+        class: pyhealth.models.Transformer
+        params: {embedding_dim: 128}
+        training: {epochs: 10}
+  - name: ptbxl
+    task:
+      class: pyhealth.tasks.PTBXLSuperclassClassification
+      params: {scp_statements_path: "@dataset.scp_statements_path"}
+    models:
+      - name: contrawr
+        class: pyhealth.models.ContraWR
+        params: {n_fft: 64}
+        training: {epochs: 10}
+  - name: chestxray14
+    task:
+      class: pyhealth.tasks.ChestXray14MultilabelClassification
+    models:
+      - name: resnet18
+        class: pyhealth.models.TorchvisionModel
+        params: {model_name: resnet18, model_config: {weights: null}}
+        training: {epochs: 10}
