@@ -4,5 +4,6 @@ from pyhealth.calib.predictionset.covariate.covariate_label import (
     CovariateLabel,
     fit_kde,
 )
+from pyhealth.calib.predictionset.covariate.kmm import kmm_weights
 
-__all__ = ["CovariateLabel", "fit_kde"]
+__all__ = ["CovariateLabel", "fit_kde", "kmm_weights"]
