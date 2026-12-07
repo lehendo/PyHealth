@@ -208,14 +208,13 @@ class TransformersModel(BaseModel):
         """Forward propagation."""
         embeddings = self.encode(kwargs[self.feature_key])
         logits = self.fc(self.dropout(embeddings))
-        y_true = kwargs[self.label_key].to(self.device)
-        loss = self.label_processor.loss(logits, y_true)
-        y_prob = self.label_processor.activation(logits)
-        return {
-            "loss": loss,
-            "y_prob": y_prob,
-            "y_true": y_true,
-        }
+        results = {"y_prob": self.label_processor.activation(logits)}
+        # Inference batches may come without labels; loss needs them.
+        if self.label_key in kwargs:
+            y_true = kwargs[self.label_key].to(self.device)
+            results["loss"] = self.label_processor.loss(logits, y_true)
+            results["y_true"] = y_true
+        return results
 
 
 if __name__ == "__main__":
