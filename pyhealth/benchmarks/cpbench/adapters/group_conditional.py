@@ -163,6 +163,7 @@ def run(evaluation: Evaluation, cache_dir: Path | None) -> Result:
         vocabulary,
         model_predictions=getattr(model, "predictions_path", None),
         n_calibration=len(splits["calibration"]),
+        alpha=evaluation.params["method"].get("params", {}).get("alpha"),
     )
     subgroup_metrics, subgroup_details = subgroup_summary(
         predictions["y_true"], predictions["y_predset"], groups

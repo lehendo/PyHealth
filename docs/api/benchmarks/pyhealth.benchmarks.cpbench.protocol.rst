@@ -74,6 +74,17 @@ includes calibration set variability, and ``n_draws`` counts them.
 
 .. autofunction:: pyhealth.benchmarks.cpbench.shared.redraws.calibration_rows
 
+Set metrics and intervals
+-------------------------
+
+Besides PyHealth's multiclass metrics, a suite can request ``empty_rate``,
+``singleton_rate``, ``singleton_accuracy``, ``worst_class_coverage``,
+``class_coverage_gap`` and ``size_stratified_coverage_violation``. Every summarized
+metric has ``mean``, ``ci95`` (the half-width of a 95% t-interval over seeds) and
+``std``.
+
+.. autofunction:: pyhealth.benchmarks.cpbench.shared.set_metrics.set_metrics
+
 Judging coverage
 ----------------
 

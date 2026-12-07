@@ -9,6 +9,8 @@ from pyhealth.metrics import multiclass_metrics_fn
 
 from .collection import collect_predictions
 
+from .set_metrics import SET_METRICS, set_metrics
+
 CLASSIFICATION_MODES = ("multiclass", "binary")
 
 # A requested output named ``batch:<key>`` is copied from the data batch
@@ -261,7 +263,8 @@ def predict_classification_set_batch(
 
 
 def score_multiclass_predictions(
-    predictions, metric_names, vocabulary, *, model_predictions=None, n_calibration=None
+    predictions, metric_names, vocabulary, *, model_predictions=None, n_calibration=None,
+    alpha=None,
 ):
     """Score multiclass sets, preserving native metric arrays and NaNs.
 
@@ -277,7 +280,14 @@ def score_multiclass_predictions(
         >>> float(result.metrics["miscoverage_overall_ps"])
         0.5
     """
-    metrics = multiclass_metrics_fn(**predictions, metrics=list(metric_names))
+    names = list(metric_names)
+    extra = [name for name in names if name in SET_METRICS]
+    native = [name for name in names if name not in SET_METRICS]
+    metrics = dict(multiclass_metrics_fn(**predictions, metrics=native)) if native else {}
+    if extra:
+        metrics.update(
+            set_metrics(predictions["y_true"], predictions["y_predset"], extra, alpha)
+        )
 
     metadata = {"class_labels": sorted(vocabulary, key=vocabulary.get)}
     if model_predictions is not None:
