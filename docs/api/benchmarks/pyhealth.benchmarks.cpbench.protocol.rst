@@ -169,6 +169,15 @@ include its candidates.
 
 .. autofunction:: pyhealth.benchmarks.cpbench.protocol.timing.method_timing
 
+Worst-slab coverage
+-------------------
+
+Adding ``worst_slab_coverage`` to a classification suite's metrics reports the coverage
+of the worst-covered slab of the model's embedding space. It needs a cache directory and a
+model that returns embeddings.
+
+.. autofunction:: pyhealth.metrics.prediction_set.worst_slab_coverage
+
 Judging coverage
 ----------------
 

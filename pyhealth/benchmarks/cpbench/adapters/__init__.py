@@ -3,6 +3,7 @@
 from pathlib import Path
 
 from pyhealth.benchmarks import Evaluation, Result
+from pyhealth.benchmarks.cpbench.shared.worst_slab import run_with_worst_slab
 from pyhealth.calib.predictioninterval import (
     ConformalizedQuantileRegressor,
     ConformalizedSurvivalDistribution,
@@ -77,7 +78,7 @@ def run(evaluation: Evaluation, cache_dir: Path | None) -> Result:
     except KeyError:
         raise ValueError(f"No CPBench adapter for {method!r}") from None
 
-    return adapter.run(evaluation, cache_dir)
+    return run_with_worst_slab(evaluation, cache_dir, adapter.run)
 
 
 def required_model_outputs(evaluation):
