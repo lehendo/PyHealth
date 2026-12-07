@@ -36,6 +36,7 @@ from .aggregate import aggregate, write_csv, write_json
 from .grid import Run
 from .manifest import build_manifest, portable_id, write_manifest
 from .spec import SuiteSpec
+from .timing import TIMING_KEYS, method_timing
 
 RECORD_VERSION = 1
 CELL_FIELDS = ("dataset", "profile", "task", "model", "method", "alpha")
@@ -93,8 +94,13 @@ def read_record(path: os.PathLike) -> Optional[Dict[str, Any]]:
     return record if isinstance(record, dict) and "status" in record else None
 
 
-def make_record(run: Run, result: Result, seconds: float) -> Dict[str, Any]:
-    """Serialize one finished run. Error text goes only into ``private``."""
+def make_record(
+    run: Run, result: Result, seconds: float, timing: Optional[Mapping[str, float]] = None
+) -> Dict[str, Any]:
+    """Serialize one finished run. Error text goes only into ``private``.
+
+    ``timing`` holds the seconds the method spent calibrating and predicting.
+    """
     metadata = dict(result.metadata or {})
     error = metadata.pop("error", None)
     return {
@@ -110,6 +116,7 @@ def make_record(run: Run, result: Result, seconds: float) -> Dict[str, Any]:
         "private": {"error": None if error is None else str(error)[:2000]},
         "gpu": _gpu_class(),
         "seconds": round(seconds, 3),
+        "timing": {key: round(value, 4) for key, value in (timing or {}).items()},
         "finished": datetime.datetime.now(datetime.timezone.utc).isoformat(),
     }
 
@@ -166,8 +173,9 @@ def run_suite(
         if limit is not None and counts["ran"] >= limit:
             break
         started = time.time()
-        result = evaluate(run.evaluation, cache_dir)
-        record = make_record(run, result, time.time() - started)
+        with method_timing(run.evaluation.params["method"]["class"]) as timing:
+            result = evaluate(run.evaluation, cache_dir)
+        record = make_record(run, result, time.time() - started, timing)
         _write_record(record_path(out_dir, portable), record)
         counts["ran"] += 1
         counts["succeeded" if result.status == "success" else "failed"] += 1
@@ -224,6 +232,19 @@ def load_results(
     return results, matched
 
 
+def _add_timing(rows, runs, records) -> None:
+    """Give each row the mean method seconds of its successful runs."""
+    cells: Dict[tuple, Dict[str, list]] = {}  # in the order aggregate builds its rows
+    for run in runs:
+        cell = cells.setdefault(run.cell_key, {key: [] for key in TIMING_KEYS})
+        record = records.get(portable_id(run.evaluation))
+        if record is not None and record["status"] == "success":
+            for key, value in (record.get("timing") or {}).items():
+                cell[key].append(value)
+    for row, cell in zip(rows, cells.values()):
+        row.update({key: sum(v) / len(v) for key, v in cell.items() if v})
+
+
 def write_report(
     suite: SuiteSpec,
     runs: Sequence[Run],
@@ -238,6 +259,7 @@ def write_report(
     """
     results, records = load_results(runs, out_dir, *more_dirs)
     rows = aggregate(runs, results)
+    _add_timing(rows, runs, records)
     by_cell: Dict[tuple, set] = {}
     for run in runs:
         record = records.get(portable_id(run.evaluation))
