@@ -17,13 +17,14 @@ from pathlib import Path
 from typing import Any, Dict, List, Mapping, Optional, Sequence
 
 import numpy as np
+from scipy.stats import t as student_t
 
 from .grid import Run
 from .validity import coverage_reference
 
 
 def _summary(values: Sequence[Any]) -> Dict[str, Any]:
-    """Mean, sample standard deviation and range over finite values, with counts.
+    """Mean, 95% t-interval half-width, sample standard deviation and range, with counts.
 
     Scalars give scalars; equally shaped arrays are summarised elementwise as lists.
     """
@@ -50,10 +51,17 @@ def _summary(values: Sequence[Any]) -> Dict[str, Any]:
     def out(x):
         return float(x) if scalar else np.asarray(x).tolist()
 
+    with np.errstate(invalid="ignore", divide="ignore"):
+        # 95% t interval half-width over the repetitions; NaN with fewer than two.
+        half = student_t.ppf(0.975, np.where(count > 1, count - 1, np.nan)) * np.sqrt(
+            variance / np.where(count > 1, count, np.nan)
+        )
+
     return {
         "n": len(arrays),
         "n_nan": int((~finite).sum()) if scalar else (~finite).sum(axis=0).tolist(),
         "mean": out(mean),
+        "ci95": out(half),
         "std": out(np.sqrt(variance)),
         "min": out(low),
         "max": out(high),
@@ -199,6 +207,7 @@ def flatten(rows: Sequence[Mapping[str, Any]]) -> List[Dict[str, Any]]:
         for name, summary in row["metrics"].items():
             if isinstance(summary.get("mean"), float) or summary.get("mean") is None:
                 flat[f"{name}_mean"] = summary.get("mean")
+                flat[f"{name}_ci95"] = summary.get("ci95")
                 flat[f"{name}_std"] = summary.get("std")
                 flat[f"{name}_n_nan"] = summary.get("n_nan")
         table.append(flat)

@@ -1,0 +1,107 @@
+"""Conditional-coverage and efficiency metrics of classification prediction sets.
+
+These complement PyHealth's marginal metrics. A suite requests them by name next to
+the native ones.
+
+- ``empty_rate`` and ``singleton_rate``: share of sets with no class and with one class.
+- ``singleton_accuracy``: among one-class sets, how often the class is the true one.
+- ``worst_class_coverage``: the smallest per-class coverage over the classes in the
+  test set.
+- ``class_coverage_gap``: the mean over those classes of |coverage - (1 - alpha_k)|
+  (Ding, Angelopoulos, Bates, Jordan, and Tibshirani, "Class-Conditional Conformal
+  Prediction with Many Classes", NeurIPS 2023, CovGap, here as a fraction).
+- ``size_stratified_coverage_violation``: the largest |coverage - (1 - alpha)| over
+  groups of test points with similar set size (Angelopoulos, Bates, Malik, and
+  Jordan 2021, "Uncertainty Sets for Image Classifiers using Conformal Prediction",
+  SSCV). The paper leaves the size groups open; here each size is its own group up to
+  10 classes, and larger problems use 0-1, 2-3, 4-10, 11-100 and above 100.
+
+A metric that is undefined (no singletons, or no target ``alpha``) is NaN.
+"""
+
+import numpy as np
+
+SET_METRICS = (
+    "empty_rate",
+    "singleton_rate",
+    "singleton_accuracy",
+    "worst_class_coverage",
+    "class_coverage_gap",
+    "size_stratified_coverage_violation",
+)
+
+_LARGE_STRATA = ((0, 1), (2, 3), (4, 10), (11, 100), (101, None))
+
+
+def _size_strata(n_classes):
+    if n_classes <= 10:
+        return [(size, size) for size in range(n_classes + 1)]
+    return list(_LARGE_STRATA)
+
+
+def set_metrics(y_true, y_predset, names, alpha=None):
+    """Compute the requested metrics of ``SET_METRICS``.
+
+    Args:
+        y_true: Encoded true classes, shape ``(n,)``.
+        y_predset: Class membership of each set, shape ``(n, k)``.
+        names: Metrics to compute.
+        alpha: Target miscoverage: a number, one per class, or None.
+
+    Returns:
+        ``{name: float}``.
+
+    Raises:
+        ValueError: On an unknown name or per-class levels of the wrong length.
+
+    Examples:
+        >>> sets = [[1, 0], [1, 1], [0, 0], [0, 1]]
+        >>> out = set_metrics([0, 1, 0, 0], sets, ["empty_rate", "singleton_accuracy"])
+        >>> out["empty_rate"], out["singleton_accuracy"]
+        (0.25, 0.5)
+    """
+    unknown = set(names) - set(SET_METRICS)
+    if unknown:
+        raise ValueError(f"unknown set metrics: {sorted(unknown)}")
+    truth = np.asarray(y_true).astype(int).reshape(-1)
+    sets = np.asarray(y_predset).astype(bool)
+    n_classes = sets.shape[1]
+    sizes = sets.sum(axis=1)
+    covered = sets[np.arange(len(truth)), truth]
+    single = sizes == 1
+
+    targets = None
+    if alpha is not None:
+        levels = np.asarray(alpha, dtype=float)
+        if levels.ndim == 0:
+            levels = np.full(n_classes, float(levels))
+        if levels.shape != (n_classes,):
+            raise ValueError(f"alpha needs one level per class ({n_classes})")
+        targets = 1.0 - levels
+
+    classes = np.unique(truth)
+    per_class = np.array([covered[truth == c].mean() for c in classes])
+
+    def violation():
+        if targets is None:
+            return np.nan
+        overall = float(targets.mean())
+        gaps = []
+        for low, high in _size_strata(n_classes):
+            inside = (sizes >= low) & (sizes <= (n_classes if high is None else high))
+            if inside.any():
+                gaps.append(abs(covered[inside].mean() - overall))
+        return max(gaps)
+
+    values = {
+        "empty_rate": lambda: np.mean(sizes == 0),
+        "singleton_rate": lambda: np.mean(single),
+        "singleton_accuracy": lambda: covered[single].mean() if single.any() else np.nan,
+        "worst_class_coverage": lambda: per_class.min(),
+        "class_coverage_gap": lambda: np.nan
+        if targets is None
+        else np.mean(np.abs(per_class - targets[classes])),
+        "size_stratified_coverage_violation": violation,
+    }
+
+    return {name: float(values[name]()) for name in names}
