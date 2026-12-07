@@ -332,7 +332,8 @@ class BIOT(BaseModel):
         if signal is None:
             raise ValueError("'signal' must be provided in inputs")
         signal = signal.to(self.device)
-        logits = self.biot(signal)
+        embeddings = self.biot.get_embeddings(signal)
+        logits = self.biot.classifier(embeddings)
         y_prob = self.label_processor.activation(logits)
 
         results = {
@@ -345,6 +346,8 @@ class BIOT(BaseModel):
             y_true = kwargs[label_key].to(self.device)
             results["loss"] = self.label_processor.loss(logits, y_true)
             results["y_true"] = y_true
+        if kwargs.get("embed", False):
+            results["embed"] = embeddings
         return results
     
     def get_embeddings(self, **kwargs: Any) -> Dict[str, torch.Tensor]:
