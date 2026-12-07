@@ -181,8 +181,9 @@ class TestUse(unittest.TestCase):
         self.assertEqual(out["y_prob"].shape[0], 5)
 
     def test_binary_sets_name_the_right_class(self):
-        # A confident, correct model: logit +8 means class 1, -8 means class 0.
-        x = np.tile(np.array([[8.0], [-8.0]], dtype=np.float32), (40, 1))
+        # A confident, correct model: logit +8 means class 1, -6 means class 0. The two
+        # confidences differ, so no threshold sits on a rounding-level tie.
+        x = np.tile(np.array([[8.0], [-6.0]], dtype=np.float32), (40, 1))
         y = (x[:, 0] > 0).astype(np.float32)
         method = calibrated("binary", x, y, alpha=0.2)
         sets = method(x=torch.tensor(x[:2]))["y_predset"].numpy()
