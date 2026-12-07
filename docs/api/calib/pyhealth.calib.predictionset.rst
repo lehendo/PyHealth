@@ -37,6 +37,7 @@ Available Methods
    :nosignatures:
 
    pyhealth.calib.predictionset.BaseConformal
+   pyhealth.calib.predictionset.AdaptiveConformalInference
    pyhealth.calib.predictionset.LABEL
    pyhealth.calib.predictionset.SCRIB
    pyhealth.calib.predictionset.FavMac
@@ -212,6 +213,13 @@ LearnThenTest (Learn then Test)
 .. autoclass:: pyhealth.calib.predictionset.LearnThenTest
    :members:
    :undoc-members:
+   :show-inheritance:
+
+AdaptiveConformalInference (online, under shift)
+------------------------------------------------
+
+.. autoclass:: pyhealth.calib.predictionset.AdaptiveConformalInference
+   :members:
    :show-inheritance:
 
 Helper Functions

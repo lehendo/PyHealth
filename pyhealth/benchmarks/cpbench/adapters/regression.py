@@ -43,6 +43,16 @@ def required_model_outputs(evaluation):
     return {role: fields for role in roles}
 
 
+def original_units(model, label_key, predictions):
+    """Undo the label processor's normalization on targets, predictions and bounds."""
+    processor = model.dataset.output_processors[label_key]
+    center = getattr(processor, "center", None)
+    scale = getattr(processor, "scale", None)
+    if center is None or scale is None:
+        return predictions
+    return {name: values * scale + center for name, values in predictions.items()}
+
+
 def interval_metrics(y_true, y_prob, y_interval, names):
     """Metrics of intervals, all in the units of the arrays given.
 
@@ -124,11 +134,7 @@ def run(evaluation: Evaluation, cache_dir: Path | None) -> Result:
 
     predictions = collect_predictions(splits["test"], batch_size, predict_batch)
 
-    processor = model.dataset.output_processors[label_key]
-    center = getattr(processor, "center", None)
-    scale = getattr(processor, "scale", None)
-    if center is not None and scale is not None:
-        predictions = {name: values * scale + center for name, values in predictions.items()}
+    predictions = original_units(model, label_key, predictions)
 
     metrics = interval_metrics(
         predictions["y_true"],

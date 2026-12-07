@@ -12,6 +12,7 @@ from pyhealth.calib.predictionset import (
     LABEL,
     RC3P,
     SCRIB,
+    AdaptiveConformalInference,
     BaseConformal,
     ClusterLabel,
     ConformalRiskControl,
@@ -30,6 +31,7 @@ from . import (
     fixed_calibration,
     group_conditional,
     multilabel,
+    online,
     regression,
 )
 
@@ -43,6 +45,7 @@ ADAPTERS = {
     FavMac: favmac,
     ConformalRiskControl: multilabel,
     LearnThenTest: multilabel,
+    AdaptiveConformalInference: online,
     SplitConformalRegressor: regression,
     NormalizedResidualRegressor: regression,
     ConformalizedQuantileRegressor: regression,
