@@ -1,0 +1,26 @@
+pyhealth.calib.predictioninterval
+===================================
+
+Conformal prediction intervals for regression. Intervals are in the units of the
+model's outputs.
+
+SplitConformalRegressor
+-----------------------
+
+.. autoclass:: pyhealth.calib.predictioninterval.SplitConformalRegressor
+   :members:
+   :show-inheritance:
+
+NormalizedResidualRegressor
+---------------------------
+
+.. autoclass:: pyhealth.calib.predictioninterval.NormalizedResidualRegressor
+   :members:
+   :show-inheritance:
+
+ConformalizedQuantileRegressor
+------------------------------
+
+.. autoclass:: pyhealth.calib.predictioninterval.ConformalizedQuantileRegressor
+   :members:
+   :show-inheritance:

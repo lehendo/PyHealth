@@ -27,6 +27,12 @@ confidence levels:
 - :class:`~pyhealth.calib.predictionset.ClusterLabel`: K-means cluster-based conformal prediction
 - :class:`~pyhealth.calib.predictionset.NeighborhoodLabel`: Neighborhood Conformal Prediction (NCP)
 
+**Prediction Intervals** provide regression intervals with coverage guarantees:
+
+- :class:`~pyhealth.calib.predictioninterval.SplitConformalRegressor`: Constant-width split conformal intervals
+- :class:`~pyhealth.calib.predictioninterval.NormalizedResidualRegressor`: Intervals that widen for harder inputs
+- :class:`~pyhealth.calib.predictioninterval.ConformalizedQuantileRegressor`: Conformalized quantile regression
+
 Getting Started
 ---------------
 
@@ -58,4 +64,5 @@ Module Contents
 
     calib/pyhealth.calib.calibration
     calib/pyhealth.calib.predictionset
+    calib/pyhealth.calib.predictioninterval
 
