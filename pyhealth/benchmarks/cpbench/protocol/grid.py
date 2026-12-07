@@ -221,6 +221,11 @@ def expand(
                                     },
                                     "seed": seed,
                                     **redraw_block,
+                                    **(
+                                        {"subgroups": list(entry.subgroups)}
+                                        if entry.subgroups
+                                        else {}
+                                    ),
                                     "batch_size": suite.batch_size,
                                     "device": suite.device,
                                     "order": "dataset",
