@@ -64,6 +64,15 @@ datasets:
     root_marker: COVID.metadata.xlsx
     description: COVID-19 Radiography Database (chest X-rays, four classes); the root holds the metadata xlsx files and one folder per class.
 
+  msd_hippocampus:
+    dataset_class: MSDHippocampusDataset
+    modality: imaging
+    root_marker: dataset.json
+    init_kwargs:
+      download: false
+      metadata_dir: "{cache_root}/metadata/msd_hippocampus"
+    description: Medical Segmentation Decathlon, hippocampus MRI (3D); the root is Task04_Hippocampus.
+
   ptbxl:
     dataset_class: PTBXLDataset
     modality: ecg
