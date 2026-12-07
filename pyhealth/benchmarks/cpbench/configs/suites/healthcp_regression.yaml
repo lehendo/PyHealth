@@ -14,6 +14,7 @@ methods:
   - {name: normalized, class: pyhealth.calib.predictioninterval.NormalizedResidualRegressor}
   - {name: cqr, class: pyhealth.calib.predictioninterval.ConformalizedQuantileRegressor}
   - {name: aci, class: pyhealth.calib.predictionset.AdaptiveConformalInference}
+  - {name: enbpi, class: pyhealth.calib.predictioninterval.EnbPI, options: {ensemble: {n_models: 30}}}
 datasets:
   - name: mimic4
     task:
