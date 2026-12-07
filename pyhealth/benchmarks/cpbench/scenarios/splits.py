@@ -57,6 +57,12 @@ def _read_groups(path: str, patient_column: str, column: str) -> Dict[str, str]:
     return frame.drop_duplicates(subset=[patient_column]).set_index(patient_column)[column].to_dict()
 
 
+@lru_cache(maxsize=16)
+def _read_lookup(path: str, key: str, column: str) -> Dict[str, str]:
+    frame = pd.read_csv(path, usecols=[key, column], dtype=str).dropna()
+    return frame.set_index(key)[column].to_dict()
+
+
 def patient_groups(
     dataset: str,
     axis: str,
@@ -74,7 +80,8 @@ def patient_groups(
 
     Returns:
         Mapping from patient id (a string) to group label (a string). A patient that
-        appears in several groups gets the first.
+        appears in several groups gets the first. On an axis with a ``lookup``,
+        a value the second table lacks or leaves blank is the group ``"unknown"``.
 
     Raises:
         ValueError: If the dataset does not declare the axis or its source.
@@ -88,8 +95,16 @@ def patient_groups(
     source = spec.axis_sources.get(axis)
     if source is None:
         raise ValueError(f"dataset {dataset!r} declares axis {axis!r} without a source to read")
-    path = _table_path(resolve_root(spec, roots), source["file"])
-    return dict(_read_groups(str(path), source["patient_id"], source["column"]))
+    root = resolve_root(spec, roots)
+    path = _table_path(root, source["file"])
+    groups = dict(_read_groups(str(path), source["patient_id"], source["column"]))
+    lookup = source.get("lookup")
+    if lookup:
+        table = _read_lookup(
+            str(_table_path(root, lookup["file"])), source["column"], lookup["column"]
+        )
+        groups = {patient: table.get(value, "unknown") for patient, value in groups.items()}
+    return groups
 
 
 def available_groups(dataset: str, axis: str, **kwargs) -> Dict[str, int]:

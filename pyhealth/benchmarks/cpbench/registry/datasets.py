@@ -82,7 +82,9 @@ class DatasetSpec:
             ``table.column`` it is derived from.
         axis_sources: For each shift axis, where to read each patient's group:
             the ``file`` under the root (``.gz`` optional), its ``patient_id``
-            column and the ``column`` holding the group.
+            column and the ``column`` holding the group. With ``lookup``
+            (``file`` and ``column``), that value is looked up in a second table
+            keyed by the same column name, as an eICU hospital id gives its region.
         num_workers: Default worker count for dataset construction.
         description: Free-text note.
     """
@@ -146,9 +148,18 @@ def _build_spec(name: str, raw: Mapping[str, Any]) -> DatasetSpec:
     for axis, source in sources.items():
         if axis not in shift_axes:
             raise ValueError(f"dataset {name!r}: axis_sources names {axis!r}, which is not a shift axis")
-        if not isinstance(source, Mapping) or set(source) != {"file", "patient_id", "column"}:
+        required = {"file", "patient_id", "column"}
+        if not isinstance(source, Mapping) or not required <= set(source) <= required | {"lookup"}:
             raise ValueError(
-                f"dataset {name!r}: axis_sources[{axis!r}] needs exactly file, patient_id and column"
+                f"dataset {name!r}: axis_sources[{axis!r}] needs file, patient_id and column, "
+                "and optionally lookup"
+            )
+        lookup = source.get("lookup")
+        if "lookup" in source and (
+            not isinstance(lookup, Mapping) or set(lookup) != {"file", "column"}
+        ):
+            raise ValueError(
+                f"dataset {name!r}: axis_sources[{axis!r}].lookup needs exactly file and column"
             )
     return DatasetSpec(
         name=name,
