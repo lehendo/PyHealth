@@ -13,6 +13,7 @@ from examples.cpbench.synthetic_data import SyntheticDataset
 from pyhealth.benchmarks import Evaluation
 from pyhealth.benchmarks.cpbench import CPBench
 from pyhealth.benchmarks.cpbench.adapters import ADAPTERS
+from pyhealth.benchmarks.cpbench.adapters.covariate_label import required_model_outputs
 from pyhealth.benchmarks.cpbench.benchmark import _seeded
 from pyhealth.benchmarks.cpbench.shared.collection import concatenate_predictions
 from pyhealth.benchmarks.cpbench.shared.evaluation_preparation import (
@@ -21,6 +22,7 @@ from pyhealth.benchmarks.cpbench.shared.evaluation_preparation import (
 )
 from pyhealth.calib import predictionset
 from pyhealth.calib.predictionset import CovariateLabel
+from pyhealth.calib.predictionset.covariate import kmm_weights
 from pyhealth.datasets import get_dataloader
 from pyhealth.metrics import multiclass_metrics_fn
 from pyhealth.models import MLP
@@ -329,6 +331,79 @@ class TestCovariateAdapter(unittest.TestCase):
             prepare.assert_not_called()
             self.assertEqual(result.status, "failed")
             self.assertIn(result.metadata["error_type"], ("TypeError", "ValueError"))
+
+    def kmm_evaluation(self, **options):
+        ev = covariate_evaluation(training={"epochs": 1})
+        params = copy.deepcopy(ev.params)
+        params["method"]["options"] = {"calibration_kwargs": {}, "weights": "kmm", **options}
+        return Evaluation(params)
+
+    def test_kmm_weights_match_the_method_run_directly(self):
+        ev = self.kmm_evaluation(weight_params={"B": 2.0, "bandwidth": 0.5})
+        with tempfile.TemporaryDirectory() as directory:
+            cached = CPBench().evaluate([ev], cache_dir=Path(directory))[ev]
+        result = CPBench().evaluate([ev])[ev]
+        self.assertEqual(result.status, "success", result.metadata)
+        self.assertEqual(cached.status, "success", cached.metadata)
+        with _seeded(ev.params["protocol"]["seed"]):
+            _, splits, model = prepare_evaluation(ev, required=("calibration", "test"))
+            size = ev.params["protocol"].get("batch_size", 32)
+            weights = kmm_weights(
+                native_embeddings(model, splits["calibration"], size),
+                native_embeddings(model, splits["test"], size),
+                B=2.0, bandwidth=0.5,
+            )
+            method = CovariateLabel(model, **ev.params["method"]["params"])
+            method.calibrate(splits["calibration"], cal_weights=weights)
+            batch = next(iter(get_dataloader(splits["test"], len(splits["test"]), shuffle=False)))
+            with torch.no_grad():
+                sets = method(x=batch["x"])["y_predset"].numpy()
+        truth = batch["label"].numpy()
+        for name, value in (
+            ("set_size", sets.sum(1).mean()),
+            ("miscoverage_overall_ps", 1 - sets[np.arange(len(truth)), truth].mean()),
+        ):
+            self.assertAlmostEqual(float(result.metrics[name]), value, msg=name)
+            self.assertAlmostEqual(float(cached.metrics[name]), value, msg=name)
+
+    def test_kmm_gets_the_calibration_then_the_test_embeddings(self):
+        ev = self.kmm_evaluation(weight_params={"B": 2.0})
+        seen = {}
+
+        def record(calibration, test, **params):
+            seen.update(shapes=(len(calibration), len(test)), params=params)
+            return kmm_weights(calibration, test, **params)
+
+        with patch("pyhealth.benchmarks.cpbench.adapters.covariate_label.kmm_weights", record):
+            result = CPBench().evaluate([ev])[ev]
+        self.assertEqual(result.status, "success", result.metadata)
+        self.assertEqual(seen, {"shapes": (24, 12), "params": {"B": 2.0}})
+        self.assertEqual(required_model_outputs(ev)["test"], ("y_prob", "embed"))
+        params = copy.deepcopy(ev.params)
+        params["method"]["params"]["kde_cal"] = source_density
+        self.assertIn("embed", required_model_outputs(Evaluation(params))["test"])
+
+    def test_conflicting_weight_options_fail_before_preparation(self):
+        cases = []
+        for change in (
+            {"options": {"weights": "kde"}},
+            {"options": {"weights": None, "weight_params": {"B": 2.0}}},
+            {"options": {"calibration_kwargs": {"cal_weights": [1.0] * 24}}},
+            {"params": {"kde_cal": source_density, "kde_test": target_density}},
+        ):
+            params = copy.deepcopy(self.kmm_evaluation().params)
+            for key, value in change.items():
+                params["method"][key] = {**params["method"][key], **value}
+            cases.append(Evaluation(params))
+        for ev in cases:
+            with self.subTest(method=ev.params["method"]), patch(
+                "pyhealth.benchmarks.cpbench.adapters.covariate_label.prepare_evaluation",
+                side_effect=AssertionError("must fail before preparation"),
+            ) as prepare:
+                result = CPBench().evaluate([ev])[ev]
+            prepare.assert_not_called()
+            self.assertEqual(result.status, "failed")
+            self.assertEqual(result.metadata["error_type"], "ValueError", result.metadata)
 
     def test_runtime_failures_are_isolated(self):
         # Default density estimation needs embeddings, whereas custom weights do not.
