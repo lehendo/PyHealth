@@ -36,8 +36,14 @@ datasets:
     tables: [diagnosis, medication, physicalexam]
     shift_axes:
       site: patient.hospitalid
+      region: hospital.region
     axis_sources:
       site: {file: patient.csv.gz, patient_id: uniquepid, column: hospitalid}
+      region:
+        file: patient.csv.gz
+        patient_id: uniquepid
+        column: hospitalid
+        lookup: {file: hospital.csv.gz, column: region}
     description: eICU Collaborative Research Database; the root holds the CSV tables.
 
   tuev:

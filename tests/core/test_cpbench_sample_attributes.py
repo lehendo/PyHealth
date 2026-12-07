@@ -9,7 +9,11 @@ from types import SimpleNamespace
 from pyhealth.benchmarks import Evaluation
 from pyhealth.benchmarks.cpbench import CPBench
 from pyhealth.benchmarks.cpbench.protocol import expand, parse_suite
-from pyhealth.benchmarks.cpbench.shared.sample_attributes import WithSampleAttributes
+from pyhealth.benchmarks.cpbench.shared.sample_attributes import (
+    WithSampleAttributes,
+    age_band,
+    race_ethnicity,
+)
 from pyhealth.datasets import MIMIC3Dataset
 from pyhealth.tasks import BaseTask
 from tests.core.test_cpbench_protocol import DEMO, document
@@ -52,6 +56,44 @@ class TestWrapper(unittest.TestCase):
         sample = task(FakePatient({"patients": [{"gender": ""}]}))[0]
         self.assertEqual((sample["a"], sample["b"], sample["c"]), ("unknown",) * 3)
         self.assertEqual(WithSampleAttributes(Visits(0), {"a": "patients.gender"})(FakePatient({})), [])
+
+    def test_groups_and_bands(self):
+        task = WithSampleAttributes(Visits(1), {
+            "race": {"from": "admissions.race", "categories": "race_ethnicity"},
+            "age": {"from": "patients.age", "bins": [45, 65, 80]},
+        })
+        sample = task(FakePatient({"admissions": [{"race": "BLACK/CAPE VERDEAN"}], "patients": [{"age": "> 89"}]}))[0]
+        self.assertEqual((sample["race"], sample["age"]), ("Black", "80+"))
+        sample = task(FakePatient({}))[0]
+        self.assertEqual((sample["race"], sample["age"]), ("Other or unknown", "unknown"))
+        values = {
+            "WHITE - RUSSIAN": "White", "Caucasian": "White", "African American": "Black",
+            "BLACK/AFRICAN AMERICAN": "Black", "ASIAN - CHINESE": "Asian", "Asian": "Asian",
+            "HISPANIC/LATINO - PUERTO RICAN": "Hispanic", "HISPANIC OR LATINO": "Hispanic",
+            "Hispanic": "Hispanic", "Native American": "Other or unknown", "OTHER": "Other or unknown",
+            "AMERICAN INDIAN/ALASKA NATIVE": "Other or unknown", "PORTUGUESE": "Other or unknown",
+            "Other/Unknown": "Other or unknown", "UNABLE TO OBTAIN": "Other or unknown", "": "Other or unknown",
+            "MULTIPLE RACE/ETHNICITY": "Other or unknown", "SOUTH AMERICAN": "Other or unknown",
+            "NOT HISPANIC OR LATINO": "Other or unknown",
+        }
+        for raw, group in values.items():
+            self.assertEqual(race_ethnicity(raw), group, raw)
+        bands = {17: "<45", 44.9: "<45", 45: "45-64", 64: "45-64", 65: "65-79", 80: "80+", 95: "80+",
+                 "70": "65-79", None: "unknown", "n/a": "unknown", float("nan"): "unknown"}
+        for raw, band in bands.items():
+            self.assertEqual(age_band(raw, [45, 65, 80]), band, raw)
+        self.assertEqual(age_band("> 89", [90]), "90+")
+
+    def test_bad_groupings(self):
+        for spec, message in (
+            ({"from": "patients.age"}, "one of"), ({"bins": [1]}, "needs 'from'"),
+            ({"from": "a.b", "bins": [1], "categories": "race_ethnicity"}, "one of"),
+            ({"from": "a.b", "bins": []}, "increasing"), ({"from": "a.b", "bins": [65, 45]}, "increasing"),
+            ({"from": "a.b", "bins": [4.5]}, "increasing"), ({"from": "a.b", "categories": "colour"}, "categories"),
+            ({"from": "ab", "bins": [1]}, "table.column"), ({"from": "a.b", "bins": [1], "x": 1}, "one of"),
+        ):
+            with self.subTest(spec=spec), self.assertRaisesRegex(ValueError, message):
+                WithSampleAttributes(Visits(), {"s": spec})
 
     def test_cache_name_is_stable_and_follows_the_arguments(self):
         def name(task):

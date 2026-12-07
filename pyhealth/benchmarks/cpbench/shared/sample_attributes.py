@@ -1,6 +1,96 @@
 """Copy patient record fields onto a task's samples, for subgroup analysis."""
 
+from collections.abc import Mapping
+
 from pyhealth.tasks import BaseTask
+
+# how values of MIMIC-IV's ``race`` and eICU's ``ethnicity`` begin
+_RACE_ETHNICITY = (
+    ("Hispanic", ("HISPANIC", "LATINO")),
+    ("White", ("WHITE", "CAUCASIAN")),
+    ("Black", ("BLACK", "AFRICAN AMERICAN")),
+    ("Asian", ("ASIAN",)),
+)
+_OTHER = "Other or unknown"
+
+
+def race_ethnicity(value) -> str:
+    """Fold a recorded race or ethnicity into five groups.
+
+    Examples:
+        >>> race_ethnicity("HISPANIC/LATINO - CUBAN"), race_ethnicity("Caucasian")
+        ('Hispanic', 'White')
+        >>> race_ethnicity("PATIENT DECLINED TO ANSWER"), race_ethnicity(None)
+        ('Other or unknown', 'Other or unknown')
+    """
+    text = "" if value is None else str(value).upper()
+    for group, fragments in _RACE_ETHNICITY:
+        if text.startswith(fragments):
+            return group
+    return _OTHER
+
+
+def age_band(value, edges) -> str:
+    """The band of an age, for edges such as ``[45, 65, 80]``.
+
+    eICU records ages above 89 as ``"> 89"``, which counts as 90.
+
+    Examples:
+        >>> [age_band(a, [45, 65, 80]) for a in (30, 45, 79.5, "> 89", "")]
+        ['<45', '45-64', '65-79', '80+', 'unknown']
+    """
+    text = "" if value is None else str(value).strip()
+    if text.startswith(">"):
+        text = str(float(text[1:]) + 1)
+    try:
+        age = float(text)
+    except ValueError:
+        return "unknown"
+    if age != age:
+        return "unknown"
+    if age < edges[0]:
+        return f"<{edges[0]}"
+    for low, high in zip(edges, edges[1:]):
+        if age < high:
+            return f"{low}-{high - 1}"
+    return f"{edges[-1]}+"
+
+
+_CATEGORIES = {"race_ethnicity": race_ethnicity}
+
+
+def _parse(field, spec):
+    """``(table, column, how)`` from ``"table.column"`` or a mapping."""
+    how = None
+    if isinstance(spec, Mapping):
+        extra = set(spec) - {"from", "bins", "categories"}
+        if extra or "from" not in spec or ("bins" in spec) == ("categories" in spec):
+            raise ValueError(
+                f"attribute {field!r} needs 'from' and one of 'bins' or 'categories', got {dict(spec)}"
+            )
+        if "bins" in spec:
+            edges = list(spec["bins"])
+            if not edges or edges != sorted(set(edges)) or not all(isinstance(e, int) for e in edges):
+                raise ValueError(f"attribute {field!r}: bins must be increasing integers")
+            how = ("bins", edges)
+        else:
+            if spec["categories"] not in _CATEGORIES:
+                raise ValueError(
+                    f"attribute {field!r}: categories must be one of {sorted(_CATEGORIES)}"
+                )
+            how = ("categories", spec["categories"])
+        spec = spec["from"]
+    if not isinstance(spec, str) or spec.count(".") != 1 or not all(spec.split(".")):
+        raise ValueError(f"attribute {field!r} must be 'table.column', got {spec!r}")
+    table, column = spec.split(".")
+    return table, column, how
+
+
+def _value(raw, how):
+    if how is None:
+        return "unknown" if raw is None or raw == "" else str(raw)
+    kind, setting = how
+    return age_band(raw, setting) if kind == "bins" else _CATEGORIES[setting](raw)
 
 
 class WithSampleAttributes(BaseTask):
@@ -8,8 +98,11 @@ class WithSampleAttributes(BaseTask):
 
     ``attributes`` maps a new sample field to ``"table.column"``: the value of
     ``column`` in the patient's first ``table`` event, as text, or ``"unknown"`` when
-    the patient has none. The fields are not model inputs; they serve as subgroups
-    (``subgroup_key``, ``group_key``). Everything else is the wrapped task.
+    the patient has none. A mapping groups the value instead:
+    ``{"from": "patients.anchor_age", "bins": [45, 65, 80]}`` gives age bands and
+    ``{"from": "admissions.race", "categories": "race_ethnicity"}`` the five groups of
+    :func:`race_ethnicity`. The fields are not model inputs; they serve as subgroups
+    (a dataset entry's ``subgroups``, or ``group_key``). Everything else is the wrapped task.
 
     Examples:
         >>> from pyhealth.tasks import MortalityPredictionMIMIC4
@@ -27,8 +120,7 @@ class WithSampleAttributes(BaseTask):
         if not attributes:
             raise ValueError("attributes must name at least one field")
         for field, source in attributes.items():
-            if not isinstance(source, str) or source.count(".") != 1 or not all(source.split(".")):
-                raise ValueError(f"attribute {field!r} must be 'table.column', got {source!r}")
+            _parse(field, source)
             if field == "patient_id" or field in task.input_schema or field in task.output_schema:
                 raise ValueError(f"attribute field {field!r} is already used by the task")
         self._task = task
@@ -50,10 +142,10 @@ class WithSampleAttributes(BaseTask):
             return samples
         values = {}
         for field, source in self.sample_attributes.items():
-            table, column = source.split(".")
+            table, column, how = _parse(field, source)
             events = patient.get_events(event_type=table)
-            value = events[0].attr_dict.get(column) if events else None
-            values[field] = "unknown" if value is None or value == "" else str(value)
+            raw = events[0].attr_dict.get(column) if events else None
+            values[field] = _value(raw, how)
         for sample in samples:
             clash = values.keys() & sample.keys()
             if clash:
