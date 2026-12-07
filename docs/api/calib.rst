@@ -23,6 +23,7 @@ confidence levels:
 - :class:`~pyhealth.calib.predictionset.SCRIB`: Class-specific risk control
 - :class:`~pyhealth.calib.predictionset.FavMac`: Value-maximizing sets with cost control
 - :class:`~pyhealth.calib.predictionset.ConformalRiskControl`: Multilabel sets with a bounded expected loss (e.g. false negative rate)
+- :class:`~pyhealth.calib.predictionset.LearnThenTest`: Multilabel sets whose risk is bounded with high probability
 - :class:`~pyhealth.calib.predictionset.CovariateLabel`: Covariate shift adaptive conformal prediction with a finite-sample correction for the calibration/test weighting
 - :class:`~pyhealth.calib.predictionset.RC3P`: Rank-calibrated class-conditional conformal prediction
 - :class:`~pyhealth.calib.predictionset.ClusterLabel`: K-means cluster-based conformal prediction
