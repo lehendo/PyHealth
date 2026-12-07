@@ -28,8 +28,12 @@ def tuned(grid=GRID, *, ratios=RATIOS, redraw=True, index=0, tuning=None):
     return Evaluation(params)
 
 
+class ConformalRiskControl:
+    """Stands in for the method of that name: the rule goes by class name."""
+
+
 class TestRunTuned(unittest.TestCase):
-    def run_with(self, sizes, grid=GRID, fail=None):
+    def run_with(self, sizes, grid=GRID, fail=None, misses=None, evaluation=None):
         seen = []
 
         def run(evaluation, cache_dir):
@@ -39,9 +43,11 @@ class TestRunTuned(unittest.TestCase):
                          "tune" in params["method"]["options"], cache_dir))
             if fail == chosen and params["protocol"].get("tuning"):
                 return Result("failed", {}, {"error": "boom", "error_type": "KeyError"})
-            return Result("success", {"set_size": sizes.get(tuple(chosen.values()), 9.0)}, {"class_labels": [0]})
+            key = tuple(chosen.values())
+            metrics = {"set_size": sizes.get(key, 9.0), "miscoverage_overall_ps": (misses or {}).get(key, 0.0)}
+            return Result("success", metrics, {"class_labels": [0]})
 
-        return run_tuned(tuned(grid), "cache", run), seen
+        return run_tuned(evaluation or tuned(grid), "cache", run), seen
 
     def test_candidates_are_the_full_grid_in_order(self):
         self.assertEqual(
@@ -56,10 +62,40 @@ class TestRunTuned(unittest.TestCase):
         self.assertEqual(result.metadata["class_labels"], [0])
         self.assertEqual(len(seen), 5)
         for tuning, _, metrics, has_grid, cache in seen[:4]:
-            self.assertEqual((tuning, metrics, has_grid, cache), (True, ["set_size"], False, "cache"))
+            self.assertEqual((tuning, has_grid, cache), (True, False, "cache"))
+            self.assertEqual(metrics, ["set_size", "miscoverage_overall_ps"])
         final = seen[4]
         self.assertEqual((final[0], final[1], final[3]), (False, {"raps_lambda": 5.0, "raps_kreg": 1}, False))
         self.assertNotEqual(final[2], ["set_size"])
+
+    def test_a_candidate_cannot_win_by_covering_less(self):
+        alpha = tuned().params["method"]["params"]["alpha"]
+        sizes = {(0.0, 1): 2.0, (0.0, 3): 1.0, (5.0, 1): 1.5, (5.0, 3): 1.1}
+        misses = {(0.0, 3): alpha + 0.2, (5.0, 3): alpha + 0.01, (5.0, 1): alpha, (0.0, 1): 0.0}
+        result, _ = self.run_with(sizes, misses=misses)
+        # the two smallest under-cover; of those that reach the target, 1.5 beats 2.0
+        self.assertEqual(result.metadata["tuned_params"], {"raps_lambda": 5.0, "raps_kreg": 1})
+        self.assertTrue(result.metadata["tuned_coverage_met"])
+
+    def test_when_none_reaches_the_target_the_closest_wins(self):
+        alpha = tuned().params["method"]["params"]["alpha"]
+        sizes = {(0.0, 1): 1.0, (0.0, 3): 3.0, (5.0, 1): 2.0, (5.0, 3): 2.5}
+        misses = {(0.0, 1): alpha + 0.3, (0.0, 3): alpha + 0.05, (5.0, 1): alpha + 0.05, (5.0, 3): alpha + 0.2}
+        result, _ = self.run_with(sizes, misses=misses)
+        self.assertEqual(result.metadata["tuned_params"], {"raps_lambda": 5.0, "raps_kreg": 1})
+        self.assertFalse(result.metadata["tuned_coverage_met"])
+
+    def test_methods_of_another_risk_or_without_alpha_use_size_alone(self):
+        for change in ({"class": ConformalRiskControl}, {"params": {"score_type": "raps"}}):
+            with self.subTest(change=list(change)):
+                params = copy.deepcopy(dict(tuned().params))
+                params["method"].update(change)
+                result, seen = self.run_with(
+                    {(5.0, 3): 1.0}, misses={(5.0, 3): 0.9}, evaluation=Evaluation(params)
+                )
+                self.assertEqual(result.metadata["tuned_params"], {"raps_lambda": 5.0, "raps_kreg": 3})
+                self.assertNotIn("tuned_coverage_met", result.metadata)
+                self.assertEqual(seen[0][2], ["set_size"])
 
     def test_ties_take_the_first_candidate(self):
         result, _ = self.run_with({})
@@ -132,15 +168,20 @@ class TestEndToEnd(unittest.TestCase):
         return result
 
     def test_the_choice_matches_running_every_candidate_on_the_tune_halves(self):
-        grid = {"score_type": ["threshold", "aps", "saps"]}
+        grid = {"score_type": ["aps", "threshold", "saps"]}
         result = self.evaluate(tuned(grid))
-        sizes = []
+        scores = []
         for candidate in candidates(grid):
             params = copy.deepcopy(dict(tuned(None, tuning=True).params))
             params["method"]["params"].update(candidate)
-            sizes.append((float(self.evaluate(Evaluation(params)).metrics["set_size"]), candidate))
-        self.assertEqual(result.metadata["tuned_params"], min(sizes, key=lambda s: s[0])[1])
-        self.assertGreater(len({s for s, _ in sizes}), 1)  # the grid actually matters here
+            params["metrics"] = ["set_size", "miscoverage_overall_ps"]
+            metrics = self.evaluate(Evaluation(params)).metrics
+            shortfall = max(0.0, float(metrics["miscoverage_overall_ps"]) - params["method"]["params"]["alpha"] - 1e-9)
+            scores.append(((shortfall, float(metrics["set_size"])), candidate))
+        key, best = min(scores, key=lambda s: s[0])
+        self.assertEqual(result.metadata["tuned_params"], best)
+        self.assertEqual(result.metadata["tuned_coverage_met"], key[0] == 0.0)
+        self.assertGreater(len({s for s, _ in scores}), 1)  # the grid actually matters here
         self.assertNotEqual(result.metadata["tuned_params"], candidates(grid)[0])  # not just a tie
 
     def test_tuned_run_equals_a_run_with_the_chosen_values(self):
