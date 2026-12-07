@@ -95,6 +95,14 @@ false negative rate the target ``alpha`` bounds that rate instead.
 
 .. autofunction:: pyhealth.benchmarks.cpbench.shared.set_metrics.multilabel_set_metrics
 
+Regression
+----------
+
+``SplitConformalRegressor``, ``NormalizedResidualRegressor`` and
+``ConformalizedQuantileRegressor`` run on regression tasks with the metrics
+``miscoverage_overall_ps``, ``interval_width``, ``median_interval_width`` and ``mae``,
+all in the label's original units. ``set_size`` is the mean width, so tuning works.
+
 Judging coverage
 ----------------
 

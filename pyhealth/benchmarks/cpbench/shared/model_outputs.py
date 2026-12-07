@@ -46,7 +46,7 @@ def save_predictions(predictions: Mapping[str, np.ndarray], path: Path) -> None:
 
 
 def save_model_predictions(
-    predictions, path: Path, *, mode, label_key, class_labels=None
+    predictions, path: Path, *, mode, label_key, class_labels=None, label_units=None
 ) -> None:
     """Save base-model outputs as split-to-array mappings, not conformal sets.
 
@@ -76,6 +76,8 @@ def save_model_predictions(
             for item in class_labels
         ],
     }
+    if label_units is not None:
+        metadata["label_units"] = dict(label_units)
     _validate_predictions(predictions, metadata)
     arrays = {"__metadata__": np.asarray(json.dumps(metadata, allow_nan=False))}
     for role, outputs in predictions.items():
@@ -378,12 +380,14 @@ def _merge_model_predictions(existing, produced):
 
 
 class _CachedDataset(Dataset):
-    def __init__(self, role, outputs, label_key, vocabulary):
+    def __init__(self, role, outputs, label_key, vocabulary, label_units=None):
         self.role, self.outputs, self.label_key = role, outputs, label_key
         self.batch_fields = [
             name for name in outputs if name.startswith(BATCH_PREFIX)
         ]
-        self.output_processors = {label_key: SimpleNamespace(label_vocab=vocabulary)}
+        self.output_processors = {
+            label_key: SimpleNamespace(label_vocab=vocabulary, **(label_units or {}))
+        }
 
     def __len__(self):
         return len(self.outputs["y_true"])
@@ -414,7 +418,9 @@ class _CachedModel(torch.nn.Module):
             None if labels is None else {label: i for i, label in enumerate(labels)}
         )
         self.splits = {
-            role: _CachedDataset(role, values, self.label_keys[0], vocabulary)
+            role: _CachedDataset(
+                role, values, self.label_keys[0], vocabulary, metadata.get("label_units")
+            )
             for role, values in predictions.items()
         }
         self.dataset = next(iter(self.splits.values()))

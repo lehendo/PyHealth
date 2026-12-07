@@ -3,6 +3,11 @@
 from pathlib import Path
 
 from pyhealth.benchmarks import Evaluation, Result
+from pyhealth.calib.predictioninterval import (
+    ConformalizedQuantileRegressor,
+    NormalizedResidualRegressor,
+    SplitConformalRegressor,
+)
 from pyhealth.calib.predictionset import (
     LABEL,
     RC3P,
@@ -25,6 +30,7 @@ from . import (
     fixed_calibration,
     group_conditional,
     multilabel,
+    regression,
 )
 
 ADAPTERS = {
@@ -37,6 +43,9 @@ ADAPTERS = {
     FavMac: favmac,
     ConformalRiskControl: multilabel,
     LearnThenTest: multilabel,
+    SplitConformalRegressor: regression,
+    NormalizedResidualRegressor: regression,
+    ConformalizedQuantileRegressor: regression,
     ClusterLabel: cluster_label,
     CovariateLabel: covariate_label,
     GroupConditionalConformal: group_conditional,
