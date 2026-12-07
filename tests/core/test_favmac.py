@@ -10,6 +10,7 @@ from pyhealth.calib.predictionset import FavMac
 from pyhealth.calib.predictionset.favmac import AdditiveSetFunction
 from pyhealth.calib.predictionset.favmac.core import FavMac_GreedyRatio
 
+
 class MultilabelModel(torch.nn.Module):
     """Passes logits straight through, so tests control the predicted probabilities."""
 
