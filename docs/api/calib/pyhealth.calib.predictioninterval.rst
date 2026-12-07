@@ -1,8 +1,8 @@
 pyhealth.calib.predictioninterval
 ===================================
 
-Conformal prediction intervals for regression. Intervals are in the units of the
-model's outputs.
+Conformal prediction intervals for regression, and lower bounds for survival times.
+Intervals are in the units of the model's outputs.
 
 SplitConformalRegressor
 -----------------------
@@ -22,5 +22,12 @@ ConformalizedQuantileRegressor
 ------------------------------
 
 .. autoclass:: pyhealth.calib.predictioninterval.ConformalizedQuantileRegressor
+   :members:
+   :show-inheritance:
+
+ConformalizedSurvivalDistribution
+---------------------------------
+
+.. autoclass:: pyhealth.calib.predictioninterval.ConformalizedSurvivalDistribution
    :members:
    :show-inheritance:
