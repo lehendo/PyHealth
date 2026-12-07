@@ -230,6 +230,28 @@ class TestEveryMethod(unittest.TestCase):
                 evaluation(), self.cache, lambda *_: Result("success", {}, {}, artifact=wrong)
             )
 
+    def test_generation_groups_its_patients(self):
+        from tests.core.test_cpbench_generation import evaluation as generation
+
+        for redraw in (None, 0):
+            item = generation(alpha=0.6, redraw=redraw, epochs=2, options={
+                "sampling": {"num_samples": 6, "max_new_tokens": 6}, "judge": {"threshold": 0.5}})
+            params = dict(item.params)
+            params["protocol"] = {**params["protocol"], "subgroups": ["group"]}
+            result = self.run_one(Evaluation(params))
+            self.assertEqual(result.status, "success", result.metadata)
+            with np.load(result.artifact) as saved:
+                missed, sizes = saved["missed"], saved["set_size"]
+            groups = self.groups_by_hand(item, result)
+            self.assertEqual(len(groups), len(missed))
+            for g in ("g0", "g1", "g2"):
+                self.assertAlmostEqual(
+                    result.metrics[f"subgroup/group/{g}/miscoverage"], missed[groups == g].mean()
+                )
+                self.assertAlmostEqual(
+                    result.metrics[f"subgroup/group/{g}/set_size"], sizes[groups == g].mean()
+                )
+
     def test_without_subgroups_nothing_is_added(self):
         result = self.run_one(evaluation(subgroups=()))
         self.assertEqual(result.status, "success", result.metadata)

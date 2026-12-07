@@ -32,7 +32,9 @@ class Dataset:
         self.samples = []
         for i in range(n):
             kind = int(rng.integers(0, 4))
-            self.samples.append({"patient_id": f"p{i}", "visits": [kinds[kind]] * 3})
+            self.samples.append(
+                {"patient_id": f"p{i}", "visits": [kinds[kind]] * 3, "group": f"g{i % 3}"}
+            )
 
     def set_task(self, task, *, split, input_processors=None, output_processors=None):
         builder = SampleBuilder(task.input_schema, task.output_schema,

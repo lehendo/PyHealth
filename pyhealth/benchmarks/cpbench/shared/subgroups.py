@@ -99,7 +99,8 @@ def run_with_subgroups(evaluation, cache_dir, run) -> "Result":
     no method is treated differently. Metrics are named
     ``subgroup/<field>/<group>/miscoverage`` and so on, see :func:`group_report`.
     Multilabel sets report ``false_negative_rate`` in place of miscoverage and
-    intervals ``interval_width`` in place of set size. It needs ``cache_dir``.
+    intervals ``interval_width`` in place of set size; a generative method's error is
+    a test patient whose set holds no admissible sample. It needs ``cache_dir``.
 
     Examples:
         >>> result = run_with_subgroups(evaluation, "cache", adapter.run)  # doctest: +SKIP
@@ -119,6 +120,16 @@ def run_with_subgroups(evaluation, cache_dir, run) -> "Result":
     with np.load(result.artifact, allow_pickle=False) as file:
         saved = {name: file[name] for name in file.files}
 
+    if "missed" in saved:  # generation: one row per test sample, and no labels
+        errors, sizes, names = saved["missed"], saved["set_size"], {}
+        _, splits, _ = prepare_evaluation(inner, required=("test",), cache_dir=cache_dir)
+        test = splits["test"]
+        if len(test) != len(errors):
+            raise ValueError("subgroups: samples and predictions are for different rows")
+        samples = [test[i] for i in range(len(test))]
+        groups = {field: [sample[field] for sample in samples] for field in fields}
+        return _with_groups(result, errors, sizes, groups, names)
+
     _, _, model = prepare_evaluation(
         inner,
         required=("test",),
@@ -131,9 +142,14 @@ def run_with_subgroups(evaluation, cache_dir, run) -> "Result":
     if not _same_rows(saved["y_true"], base["y_true"][order], model):
         raise ValueError("subgroups: labels and predictions are for different samples")
 
+    groups = {field: base[BATCH_PREFIX + field][order] for field in fields}
+    return _with_groups(result, errors, sizes, groups, names)
+
+
+def _with_groups(result, errors, sizes, groups, names):
     metrics = {}
-    for field in fields:
-        report = group_report(errors, sizes, base[BATCH_PREFIX + field][order], **names)
+    for field, values in groups.items():
+        report = group_report(errors, sizes, values, **names)
         metrics.update({f"subgroup/{field}/{name}": value for name, value in report.items()})
 
     return replace(result, metrics={**result.metrics, **metrics})
