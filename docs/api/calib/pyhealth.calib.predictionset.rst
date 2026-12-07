@@ -239,3 +239,8 @@ the ``score_type`` argument described above.
 .. autofunction:: pyhealth.calib.predictionset.scores.all_class_conformity_scores
 .. autofunction:: pyhealth.calib.predictionset.scores.true_class_nc_scores
 .. autofunction:: pyhealth.calib.predictionset.scores.true_class_conformity_scores
+
+Kernel mean matching weights
+----------------------------
+
+.. autofunction:: pyhealth.calib.predictionset.covariate.kmm_weights
