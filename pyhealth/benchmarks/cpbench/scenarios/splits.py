@@ -104,14 +104,16 @@ def available_groups(dataset: str, axis: str, **kwargs) -> Dict[str, int]:
 class ShiftSplit(Split):
     """Hold out whole groups as the test part; split the rest at random.
 
-    Parts are returned in the order ``set_task`` expects: training, calibration, test.
+    Parts are returned in the order ``set_task`` expects: training, calibration, test,
+    or with three ratios training, validation (for tuning), calibration, test.
     Patients with no group along the axis are left out of every part.
 
     Attributes:
         dataset: Registered dataset name.
         axis: A shift axis the dataset declares.
         test_groups: Group labels (strings) that form the test part.
-        ratios: Training and calibration shares of the remaining (source) patients.
+        ratios: Training and calibration shares of the remaining (source) patients, or
+            training, validation and calibration shares.
         seed: Seed of the random training/calibration assignment.
 
     Examples:
@@ -123,7 +125,7 @@ class ShiftSplit(Split):
     dataset: str
     axis: str
     test_groups: Tuple[str, ...]
-    ratios: Tuple[float, float] = (0.75, 0.25)
+    ratios: Tuple[float, ...] = (0.75, 0.25)
     seed: int = 0
 
     def __post_init__(self) -> None:
@@ -132,8 +134,10 @@ class ShiftSplit(Split):
             raise ValueError("test_groups must be a nonempty list of distinct groups")
         object.__setattr__(self, "test_groups", groups)
         ratios = tuple(float(r) for r in self.ratios)
-        if len(ratios) != 2 or any(r <= 0 for r in ratios) or abs(sum(ratios) - 1) > 1e-9:
-            raise ValueError(f"ratios must be two positive values summing to 1, got {ratios}")
+        if len(ratios) not in (2, 3) or any(r <= 0 for r in ratios) or abs(sum(ratios) - 1) > 1e-9:
+            raise ValueError(
+                f"ratios must be two or three positive values summing to 1, got {ratios}"
+            )
         object.__setattr__(self, "ratios", ratios)
         if isinstance(self.seed, bool) or not isinstance(self.seed, int):
             raise ValueError(f"seed must be an integer, got {self.seed!r}")
@@ -164,9 +168,15 @@ class ShiftSplit(Split):
             )
         source.sort(key=str)
         order = np.random.default_rng(self.seed).permutation(len(source))
-        cut = min(max(int(round(self.ratios[0] * len(source))), 1), len(source) - 1)
-        train = [source[i] for i in order[:cut]]
-        calibration = [source[i] for i in order[cut:]]
+        parts = len(self.ratios)
+        if len(source) < parts:
+            raise ValueError(f"{len(source)} source patients cannot fill {parts} parts")
+        cuts = [0]
+        for index, share in enumerate(np.cumsum(self.ratios)[:-1]):
+            low, high = cuts[-1] + 1, len(source) - (parts - 1 - index)
+            cuts.append(min(max(int(round(float(share) * len(source))), low), high))
+        cuts.append(len(source))
+        shares = [[source[i] for i in order[a:b]] for a, b in zip(cuts, cuts[1:])]
 
         def indices(patients: Sequence[str]) -> np.ndarray:
             collected: List[int] = []
@@ -174,7 +184,7 @@ class ShiftSplit(Split):
                 collected.extend(patient_to_index[patient])
             return np.array(sorted(collected), dtype=np.int64)
 
-        return [indices(train), indices(calibration), indices(target)]
+        return [indices(share) for share in shares] + [indices(target)]
 
     def to_dict(self) -> dict:
         digest = hashlib.sha256(
