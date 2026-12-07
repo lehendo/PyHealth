@@ -131,7 +131,8 @@ such as ``SurvivalMDN``. It reports lower bounds on survival time and calibrated
 ``median_lower_bound``, ``concordance``, ``ibs``, ``d_calibration_statistic`` and
 ``d_calibration_p_value``. A ``raw_`` prefix scores the model before calibration.
 Censoring hides some outcomes, so these cells get no ``meets_target`` verdict, and
-tuning is not available.
+tuning is not available. ``DRCOSARC`` runs the same way; its censoring model is the
+same architecture trained with the event indicator flipped.
 
 .. autofunction:: pyhealth.benchmarks.cpbench.adapters.survival.survival_metrics
 

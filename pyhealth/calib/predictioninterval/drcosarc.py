@@ -77,6 +77,8 @@ class DRCOSARC(SetPredictor):
         >>> predictor(**batch)["y_lower"]  # doctest: +SKIP
     """
 
+    needs_censoring_model = True
+
     def __init__(
         self,
         model: torch.nn.Module,

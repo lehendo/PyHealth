@@ -6,6 +6,7 @@ from pyhealth.benchmarks import Evaluation, Result
 from pyhealth.calib.predictioninterval import (
     ConformalizedQuantileRegressor,
     ConformalizedSurvivalDistribution,
+    DRCOSARC,
     NormalizedResidualRegressor,
     SplitConformalRegressor,
 )
@@ -52,6 +53,7 @@ ADAPTERS = {
     NormalizedResidualRegressor: regression,
     ConformalizedQuantileRegressor: regression,
     ConformalizedSurvivalDistribution: survival,
+    DRCOSARC: survival,
     ClusterLabel: cluster_label,
     CovariateLabel: covariate_label,
     GroupConditionalConformal: group_conditional,
