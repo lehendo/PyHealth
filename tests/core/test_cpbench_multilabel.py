@@ -13,7 +13,7 @@ from pyhealth.benchmarks.cpbench import CPBench
 from pyhealth.benchmarks.cpbench.shared import evaluation_preparation as preparation
 from pyhealth.benchmarks.cpbench.shared.classification import predict_classification_sets
 from pyhealth.benchmarks.cpbench.shared.set_metrics import multilabel_set_metrics
-from pyhealth.calib.predictionset import ConformalRiskControl
+from pyhealth.calib.predictionset import ConformalRiskControl, LearnThenTest
 from pyhealth.datasets import PatientSplit
 from pyhealth.models import MLP
 
@@ -101,6 +101,21 @@ class TestAdapter(unittest.TestCase):
         self.assertNotIn("n_calibration", fnr.metadata)
         self.assertEqual((coverage.metadata["n_calibration"], coverage.metadata["n_test"]), (60, 30))
         self.assertLessEqual(coverage.metrics["miscoverage_overall_ps"], fnr.metrics["miscoverage_overall_ps"] + 1e-12)
+
+    def test_learn_then_test_runs_with_its_own_parameters(self):
+        for risk in ("fnr", "fdr"):
+            with self.subTest(risk=risk):
+                params = copy.deepcopy(dict(evaluation().params))
+                params["method"] = {
+                    "class": LearnThenTest,
+                    "params": {"alpha": 0.4, "delta": 0.2, "risk": risk},
+                    "options": {"calibration_kwargs": {}},
+                }
+                result = run(Evaluation(params))
+                self.assertEqual(result.status, "success", result.metadata)
+                self.assertNotIn("n_calibration", result.metadata)
+                bounded = "false_negative_rate" if risk == "fnr" else "false_discovery_rate"
+                self.assertLessEqual(result.metrics[bounded], 0.55)
 
     def test_a_multiclass_model_fails(self):
         result = run(evaluation(mode="multiclass"))

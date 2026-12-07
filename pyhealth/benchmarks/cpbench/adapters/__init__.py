@@ -14,6 +14,7 @@ from pyhealth.calib.predictionset import (
     FavMac,
     GroupConditionalConformal,
     LabelShift,
+    LearnThenTest,
     NeighborhoodLabel,
 )
 
@@ -35,6 +36,7 @@ ADAPTERS = {
     LabelShift: fixed_calibration,
     FavMac: favmac,
     ConformalRiskControl: multilabel,
+    LearnThenTest: multilabel,
     ClusterLabel: cluster_label,
     CovariateLabel: covariate_label,
     GroupConditionalConformal: group_conditional,
