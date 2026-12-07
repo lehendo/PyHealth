@@ -138,7 +138,8 @@ class ConformalLanguageModeling:
     sample is returned, :attr:`abstained` is True and no guarantee applies.
 
     Args:
-        epsilon: Tolerated share of inputs whose set has no admissible sample.
+        alpha: Tolerated share of inputs whose set has no admissible sample (the
+            paper's epsilon).
         delta: Tolerated probability that the calibration data mislead.
         score: Set confidence: ``"max"`` or ``"sum"`` of the kept qualities,
             ``"first_k"`` (number of samples, nothing dropped) or
@@ -154,14 +155,14 @@ class ConformalLanguageModeling:
 
     Examples:
         >>> from pyhealth.calib.generation import ConformalLanguageModeling
-        >>> method = ConformalLanguageModeling(epsilon=0.2)  # doctest: +SKIP
+        >>> method = ConformalLanguageModeling(alpha=0.2)  # doctest: +SKIP
         >>> method.calibrate(records)  # doctest: +SKIP
         >>> method.predict(record)["indices"]  # doctest: +SKIP
     """
 
     def __init__(
         self,
-        epsilon: float = 0.1,
+        alpha: float = 0.1,
         delta: float = 0.1,
         score: str = "max",
         n_thresholds: int = 10,
@@ -170,14 +171,14 @@ class ConformalLanguageModeling:
         excess_weight: float = 0.5,
         random_state: int = 0,
     ):
-        for name, value in (("epsilon", epsilon), ("delta", delta), ("optimize_fraction", optimize_fraction)):
+        for name, value in (("alpha", alpha), ("delta", delta), ("optimize_fraction", optimize_fraction)):
             if isinstance(value, bool) or not 0 < value < 1:
                 raise ValueError(f"{name} must be in (0, 1), got {value!r}")
         if score not in SCORES:
             raise ValueError(f"score must be one of {SCORES}, got {score!r}")
         if int(n_thresholds) != n_thresholds or n_thresholds < 2:
             raise ValueError("n_thresholds must be an integer of at least 2")
-        self.epsilon, self.delta, self.score = float(epsilon), float(delta), score
+        self.alpha, self.delta, self.score = float(alpha), float(delta), score
         self.n_thresholds = int(n_thresholds)
         self.optimize_fraction = float(optimize_fraction)
         self.set_weight, self.excess_weight = float(set_weight), float(excess_weight)
@@ -247,8 +248,8 @@ class ConformalLanguageModeling:
         return missed, cost
 
     def _p_values(self, missed):
-        """Binomial tail p-values of "the miss rate exceeds epsilon" (Lemma 4.1)."""
-        return binom.cdf(missed.sum(axis=0), len(missed), self.epsilon)
+        """Binomial tail p-values of "the miss rate exceeds alpha" (Lemma 4.1)."""
+        return binom.cdf(missed.sum(axis=0), len(missed), self.alpha)
 
     def calibrate(self, records: Sequence[GenerationRecord]):
         """Choose the thresholds on inputs not used to train the generator.

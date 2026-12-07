@@ -95,7 +95,7 @@ class TestGuarantee(unittest.TestCase):
         rng = np.random.default_rng(2)
         for score in ("max", "sum", "first_k_reject"):
             with self.subTest(score=score):
-                method = ConformalLanguageModeling(epsilon=0.2, delta=0.1, score=score)
+                method = ConformalLanguageModeling(alpha=0.2, delta=0.1, score=score)
                 method.calibrate([random_record(rng) for _ in range(600)])
                 self.assertFalse(method.abstained)
                 sets, misses = [], []
@@ -111,22 +111,22 @@ class TestGuarantee(unittest.TestCase):
         calibration = [random_record(rng) for _ in range(600)]
         test = [random_record(rng) for _ in range(500)]
         sizes = []
-        for epsilon in (0.1, 0.35):
-            method = ConformalLanguageModeling(epsilon=epsilon)
+        for alpha in (0.1, 0.35):
+            method = ConformalLanguageModeling(alpha=alpha)
             method.calibrate(calibration)
             sizes.append(np.mean([len(method.predict(r)["indices"]) for r in test]))
         self.assertLess(sizes[1], sizes[0])
 
     def test_abstains_when_the_target_cannot_be_certified(self):
         rng = np.random.default_rng(4)
-        method = ConformalLanguageModeling(epsilon=0.05)
+        method = ConformalLanguageModeling(alpha=0.05)
         method.calibrate([random_record(rng, admissible_rate=0.02) for _ in range(300)])
         self.assertTrue(method.abstained)
         out = method.predict(random_record(rng))
         self.assertEqual(out, {"indices": list(range(8)), "drawn": 8, "abstained": True})
 
     def test_binomial_p_values_and_fixed_sequence(self):
-        method = ConformalLanguageModeling(epsilon=0.1, delta=0.1)
+        method = ConformalLanguageModeling(alpha=0.1, delta=0.1)
         missed = np.zeros((50, 3), bool)
         missed[:1, 0], missed[:2, 1], missed[:9, 2] = True, True, True
         np.testing.assert_allclose(method._p_values(missed), binom.cdf([1, 2, 9], 50, 0.1))
@@ -138,7 +138,7 @@ class TestGuarantee(unittest.TestCase):
 
         rng = np.random.default_rng(5)
         records = [random_record(rng) for _ in range(30)]
-        method = Fixed(epsilon=0.2)
+        method = Fixed(alpha=0.2)
         seen = []
         original = method._evaluate
         method._evaluate = lambda rows, configs: seen.append((len(rows), len(configs))) or original(rows, configs)
@@ -150,7 +150,7 @@ class TestGuarantee(unittest.TestCase):
         rng = np.random.default_rng(6)
         records = [random_record(rng) for _ in range(120)]
         def split_of(seed):
-            method = ConformalLanguageModeling(epsilon=0.3, random_state=seed)
+            method = ConformalLanguageModeling(alpha=0.3, random_state=seed)
             seen = []
             original = method._evaluate
             method._evaluate = lambda rows, configs: seen.append([id(r) for r in rows]) or original(rows, configs)
@@ -167,7 +167,7 @@ class TestGuarantee(unittest.TestCase):
             ConformalLanguageModeling().calibrate([GenerationRecord([1.0], np.eye(1))] * 3)
         with self.assertRaisesRegex(ValueError, "at least two"):
             ConformalLanguageModeling().calibrate(records[:1])
-        for kwargs in ({"epsilon": 0}, {"delta": 1}, {"score": "min"}, {"n_thresholds": 1}, {"optimize_fraction": 0}):
+        for kwargs in ({"alpha": 0}, {"delta": 1}, {"score": "min"}, {"n_thresholds": 1}, {"optimize_fraction": 0}):
             with self.subTest(kwargs=kwargs), self.assertRaises(ValueError):
                 ConformalLanguageModeling(**kwargs)
 
