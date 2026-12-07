@@ -17,6 +17,7 @@ from pyhealth.benchmarks.cpbench.shared.evaluation_preparation import (
 from pyhealth.benchmarks.cpbench.shared.model_outputs import save_predictions
 from pyhealth.calib.predictioninterval.survival import _kaplan_meier, _percentile_times
 from pyhealth.metrics.survival_curve import d_calibration, survival_curve_metrics_fn
+from pyhealth.models import BaseModel
 
 BOUND_METRICS = (
     "miscoverage_lower",
@@ -28,6 +29,50 @@ BOUND_METRICS = (
 CURVE_METRICS = ("concordance", "ibs", "d_calibration_statistic", "d_calibration_p_value")
 _OWN = (*BOUND_METRICS, *CURVE_METRICS)
 SURVIVAL_METRICS = (*_OWN, *(f"raw_{name}" for name in _OWN))
+
+
+class CensoringModel(BaseModel):
+    """A survival model trained on the censoring time: the event indicator is flipped.
+
+    ``base`` is the survival model class, built with ``base_params``. Wrapping it lets
+    the censoring model train and checkpoint like any other model, on the same data.
+
+    Examples:
+        >>> censoring = CensoringModel(dataset, base=SurvivalMDN)  # doctest: +SKIP
+    """
+
+    def __init__(self, dataset, base, base_params=None):
+        super().__init__(dataset)
+        self.inner = base(dataset=dataset, **(base_params or {}))
+        self.event_key = getattr(self.inner, "event_key", "event")
+
+    @property
+    def label_processors(self):
+        """None, as for the survival model it wraps."""
+        return {}
+
+    @property
+    def time_grid(self):
+        """Times of the wrapped model's survival curves."""
+        return self.inner.time_grid
+
+    def forward(self, **kwargs):
+        """The wrapped model's outputs for censoring as the event."""
+        kwargs[self.event_key] = 1.0 - kwargs[self.event_key]
+        return self.inner(**kwargs)
+
+
+def _censoring_model(evaluation, roles, cache_dir):
+    """Train (or load) the censoring twin of the evaluation's model."""
+    params = dict(evaluation.params)
+    spec = dict(params["model"])
+    params["model"] = {
+        **spec,
+        "class": CensoringModel,
+        "params": {"base": spec["class"], "base_params": dict(spec.get("params", {}))},
+    }
+    _, _, model = prepare_evaluation(Evaluation(params), required=roles, cache_dir=cache_dir)
+    return model
 
 
 def survival_metrics(duration, event, lower, curves, grid, names):
@@ -106,6 +151,9 @@ def run(evaluation: Evaluation, cache_dir: Path | None) -> Result:
     split, or with ``method.options.km_data: calibration`` from the calibration split.
     ``method.options`` also accepts ``calibration_kwargs``.
 
+    A method that needs a censoring model (``DRCOSARC``) gets the same model
+    architecture and training settings, trained with the event indicator flipped.
+
     Trained checkpoints are reused from the cache; model outputs are not cached,
     since survival models need the duration and event to run.
 
@@ -128,7 +176,11 @@ def run(evaluation: Evaluation, cache_dir: Path | None) -> Result:
 
     roles = ("calibration", "test") + (("train",) if km_data == "train" else ())
     params, splits, model = prepare_evaluation(evaluation, required=roles, cache_dir=cache_dir)
-    predictor = params["method"]["class"](model, **params["method"].get("params", {}))
+    method = params["method"]["class"]
+    models = (model,)
+    if getattr(method, "needs_censoring_model", False):
+        models += (_censoring_model(evaluation, roles, cache_dir),)
+    predictor = method(*models, **params["method"].get("params", {}))
     extra = (splits["train"],) if km_data == "train" else ()
     predictor.calibrate(splits["calibration"], *extra, **(options.get("calibration_kwargs") or {}))
     predictor.eval()
@@ -144,6 +196,7 @@ def run(evaluation: Evaluation, cache_dir: Path | None) -> Result:
             **{
                 name: out[name].detach().cpu().numpy()
                 for name in ("y_true", "y_prob", "y_quantiles", "y_lower")
+                if name in out  # y_quantiles only from methods that calibrate curves
             },
         }
 

@@ -10,11 +10,11 @@ import torch
 
 from pyhealth.benchmarks import Evaluation
 from pyhealth.benchmarks.cpbench import CPBench
-from pyhealth.benchmarks.cpbench.adapters.survival import SURVIVAL_METRICS, survival_metrics
+from pyhealth.benchmarks.cpbench.adapters.survival import SURVIVAL_METRICS, CensoringModel, survival_metrics
 from pyhealth.benchmarks.cpbench.benchmark import _seeded
 from pyhealth.benchmarks.cpbench.protocol import expand, parse_suite
 from pyhealth.benchmarks.cpbench.shared import evaluation_preparation as preparation
-from pyhealth.calib.predictioninterval import ConformalizedSurvivalDistribution
+from pyhealth.calib.predictioninterval import DRCOSARC, ConformalizedSurvivalDistribution
 from pyhealth.calib.predictioninterval.survival import _percentile_times
 from pyhealth.datasets import PatientSplit, SampleBuilder, create_sample_dataset, get_dataloader
 from pyhealth.models import SurvivalMDN
@@ -215,6 +215,87 @@ class TestAdapter(unittest.TestCase):
                     result = run(item)
                 self.assertEqual(result.status, "failed")
                 self.assertIn(message, str(result.metadata))
+
+
+class TestDRCOSARC(unittest.TestCase):
+    def item(self, cutoff="adaptive", alpha=0.2):
+        params = dict(evaluation(alpha=alpha).params)
+        params["method"] = {"class": DRCOSARC, "params": {"alpha": alpha, "cutoff": cutoff, "grid_points": 100},
+                            "options": {"calibration_kwargs": {}}}
+        return Evaluation(params)
+
+    def test_the_censoring_model_sees_flipped_events(self):
+        data = Dataset(20)
+        builder = SampleBuilder(Task.input_schema, Task.output_schema)
+        builder.fit(data.samples, split=PatientSplit(ratios=[0.5, 0.25, 0.25], seed=0))
+        samples = create_sample_dataset(data.samples, Task.input_schema, Task.output_schema,
+                                        input_processors=builder.input_processors,
+                                        output_processors=builder.output_processors)
+        torch.manual_seed(0)
+        wrapped = CensoringModel(samples, base=SurvivalMDN, base_params={"hidden_dim": 8}).eval()
+        batch = next(iter(get_dataloader(samples, 20, shuffle=False)))
+        arguments = {k: batch[k] for k in ("features", "duration", "event")}
+        out = wrapped(**dict(arguments))
+        flipped = wrapped.inner(**{**arguments, "event": 1 - arguments["event"]})
+        self.assertEqual(out["loss"].item(), flipped["loss"].item())
+        self.assertNotEqual(out["loss"].item(), wrapped.inner(**arguments)["loss"].item())
+        np.testing.assert_array_equal(wrapped.time_grid.numpy(), wrapped.inner.time_grid.numpy())
+        np.testing.assert_array_equal(arguments["event"].numpy(), batch["event"].numpy())
+
+    def test_equals_the_method_with_two_models_trained_directly(self):
+        for cutoff in ("adaptive", "fixed"):
+            with self.subTest(cutoff=cutoff):
+                item = self.item(cutoff)
+                result = run(item)
+                self.assertEqual(result.status, "success", result.metadata)
+                with _seeded(2):
+                    _, splits, model = preparation.prepare_evaluation(item, required=("train", "calibration", "test"))
+                    params = dict(item.params)
+                    params["model"] = {**params["model"], "class": CensoringModel,
+                                       "params": {"base": SurvivalMDN, "base_params": dict(item.params["model"]["params"])}}
+                    _, _, censoring = preparation.prepare_evaluation(Evaluation(params), required=("train",))
+                    method = DRCOSARC(model, censoring, alpha=0.2, cutoff=cutoff, grid_points=100)
+                    method.calibrate(splits["calibration"], splits["train"])
+                    batch = next(iter(get_dataloader(splits["test"], len(splits["test"]), shuffle=False)))
+                    with torch.no_grad():
+                        out = method(**{k: batch[k] for k in ("features", "duration", "event")})
+                self.assertAlmostEqual(result.metrics["mean_lower_bound"], float(out["y_lower"].mean()), places=5)
+                self.assertAlmostEqual(result.metrics["concordance"], result.metrics["raw_concordance"])
+                self.assertLessEqual(result.metrics["mean_lower_bound"], result.metrics["raw_mean_lower_bound"] + 1e-6)
+
+    def test_the_censoring_model_has_the_suites_architecture(self):
+        built = []
+        original = DRCOSARC.__init__
+
+        def record(self, model, censoring_model, **kwargs):
+            built.append((model, censoring_model))
+            original(self, model, censoring_model, **kwargs)
+
+        with patch.object(DRCOSARC, "__init__", record):
+            result = run(self.item())
+        self.assertEqual(result.status, "success", result.metadata)
+        survival, censoring = built[0]
+        self.assertIsInstance(censoring, CensoringModel)
+        self.assertEqual(
+            [tuple(p.shape) for p in censoring.inner.parameters()],
+            [tuple(p.shape) for p in survival.parameters()],
+        )
+        # trained on its own target, not a copy of the survival model
+        self.assertFalse(all(
+            torch.equal(a, b) for a, b in zip(censoring.inner.parameters(), survival.parameters())
+        ))
+
+    def test_both_checkpoints_are_cached(self):
+        with tempfile.TemporaryDirectory() as directory:
+            first = run(self.item(), Path(directory))
+            self.assertEqual(first.status, "success", first.metadata)
+            checkpoints = [p for p in (Path(directory) / "cpbench/checkpoints").iterdir() if p.is_dir()]
+            self.assertEqual(len(checkpoints), 2)
+            with np.load(first.artifact) as saved:
+                self.assertNotIn("y_quantiles", saved.files)
+            with patch.object(preparation, "train_model", side_effect=AssertionError("retrained")):
+                second = run(self.item(alpha=0.4), Path(directory))
+            self.assertEqual(second.status, "success", second.metadata)
 
 
 class TestRedraws(unittest.TestCase):
