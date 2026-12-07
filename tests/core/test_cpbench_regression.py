@@ -83,7 +83,7 @@ def run(item, cache_dir=None):
 
 class TestIntervalMetrics(unittest.TestCase):
     TRUTH = [7.0, 2.0, 10.0, 4.0]  # the first lies above its interval, the second below
-    POINT = [1.0, 2.0, 4.0, 4.0]
+    POINT = [1.0, 5.0, 4.0, 4.0]  # errors of both signs
     BOUNDS = [[0.0, 1.0], [3.0, 5.0], [8.0, 20.0], [5.0, 4.0]]  # the last one is crossed
 
     def test_hand_computed_values(self):
@@ -93,7 +93,7 @@ class TestIntervalMetrics(unittest.TestCase):
         self.assertAlmostEqual(out["interval_width"], (1 + 2 + 12 + 0) / 4)
         self.assertEqual(out["set_size"], out["interval_width"])
         self.assertAlmostEqual(out["median_interval_width"], 1.5)
-        self.assertAlmostEqual(out["mae"], (6 + 0 + 6 + 0) / 4)
+        self.assertAlmostEqual(out["mae"], (6 + 3 + 6 + 0) / 4)
 
     def test_unknown_metric(self):
         with self.assertRaisesRegex(ValueError, "unknown interval metrics"):
