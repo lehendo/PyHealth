@@ -21,6 +21,7 @@ from pyhealth.benchmarks.cpbench.shared.evaluation_preparation import (
     require_protocol,
 )
 from pyhealth.benchmarks.cpbench.shared.model_outputs import save_predictions
+from pyhealth.calib.predictionset.covariate import kmm_weights
 
 
 def required_model_outputs(evaluation):
@@ -33,11 +34,13 @@ def required_model_outputs(evaluation):
         True
     """
     method = evaluation.params["method"]
-    calibration = method.get("options", {}).get("calibration_kwargs", {}) or {}
+    options = method.get("options", {})
+    calibration = options.get("calibration_kwargs", {}) or {}
     fields = {"calibration": ("y_prob",), "test": ("y_prob",)}
     if calibration.get("cal_weights") is None:
         fields["calibration"] += ("embed",)
-        if method.get("params", {}).get("kde_cal") is None:
+        # KMM matches against the test embeddings whatever densities are given
+        if method.get("params", {}).get("kde_cal") is None or options.get("weights"):
             fields["test"] += ("embed",)
 
     return fields
@@ -51,7 +54,11 @@ def run(evaluation: Evaluation, cache_dir: Path | None) -> Result:
     Each test point's own embedding sets its threshold (Tibshirani et al. 2019,
     Corollary 1). Supplied ``cal_weights`` bypass embedding extraction and use one threshold. Omit calibration/test
     embeddings from options; CPBench computes them. Execution uses dataset order
-    without feedback. See :ref:`cpbench-covariate-label` for options and examples.
+    without feedback. ``method.options.weights: kmm`` replaces density estimation by
+    kernel mean matching of the calibration and test embeddings
+    (:func:`~pyhealth.calib.predictionset.covariate.kmm_weights`, parameters in
+    ``method.options.weight_params``); KMM weights calibration points only, so one
+    threshold is used for all test points. See :ref:`cpbench-covariate-label` for options and examples.
 
     Complete example (run from the repository root)::
 
@@ -101,7 +108,7 @@ def run(evaluation: Evaluation, cache_dir: Path | None) -> Result:
         >>> result = run(evaluation, cache_dir=None)  # doctest: +SKIP
     """
     options = deepcopy(evaluation.params["method"].get("options", {}))
-    unknown = options.keys() - {"calibration_kwargs"}
+    unknown = options.keys() - {"calibration_kwargs", "weights", "weight_params"}
     if unknown:
         raise TypeError(f"unsupported method options: {sorted(unknown)}")
 
@@ -114,11 +121,19 @@ def run(evaluation: Evaluation, cache_dir: Path | None) -> Result:
 
     require_protocol(evaluation.params["protocol"], order="dataset", feedback="none")
 
+    weights = options.get("weights")
+    if weights not in (None, "kmm"):
+        raise ValueError(f"method.options.weights must be 'kmm', got {weights!r}")
+    if weights is None and "weight_params" in options:
+        raise ValueError("method.options.weight_params needs method.options.weights")
+
     method_params = evaluation.params["method"].get("params", {})
     has_source_density = method_params.get("kde_cal") is not None
     has_target_density = method_params.get("kde_test") is not None
     if has_source_density != has_target_density:
         raise ValueError("kde_cal and kde_test must be supplied together")
+    if weights and (has_source_density or calibration.get("cal_weights") is not None):
+        raise ValueError("choose one of kmm weights, cal_weights and densities")
 
     params, splits, model = prepare_evaluation(
         evaluation,
@@ -135,7 +150,14 @@ def run(evaluation: Evaluation, cache_dir: Path | None) -> Result:
     predictor = params["method"]["class"](model, **params["method"].get("params", {}))
 
     rows = None
-    if calibration.get("cal_weights") is None:
+    if weights == "kmm":
+        calibration["cal_weights"] = kmm_weights(
+            _extract_embeddings(model, splits["calibration"], batch_size),
+            _extract_embeddings(model, splits["test"], batch_size),
+            **(options.get("weight_params") or {}),
+        )
+
+    elif calibration.get("cal_weights") is None:
         calibration["cal_embeddings"] = _extract_embeddings(
             model, splits["calibration"], batch_size
         )

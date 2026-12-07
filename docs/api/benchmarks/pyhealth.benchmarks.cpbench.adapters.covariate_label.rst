@@ -69,3 +69,12 @@ API Reference
 -------------
 
 .. autofunction:: pyhealth.benchmarks.cpbench.adapters.covariate_label.run
+
+Kernel mean matching
+--------------------
+
+``options: {weights: kmm}`` computes the calibration weights by kernel mean matching of
+the calibration and test embeddings instead of density estimation; ``weight_params``
+passes ``bandwidth``, ``B`` or ``eps``. KMM gives no weight for a new test point, so one
+threshold, using the mean calibration weight, serves all of them.
+
