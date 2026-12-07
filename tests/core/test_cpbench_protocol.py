@@ -150,6 +150,25 @@ class TestSuiteValidation(unittest.TestCase):
                 load_suite(path)
 
 
+class TestSeveralTasks(unittest.TestCase):
+    def test_one_dataset_with_two_tasks(self):
+        entry = document()["datasets"][0]
+        other = copy.deepcopy(entry)
+        other["task"] = {"class": "pyhealth.tasks.MortalityPredictionMIMIC4"}
+        spec = parse_suite(document(datasets=[entry, other]))
+        self.assertEqual(
+            [d.task.path.rsplit(".", 1)[-1] for d in spec.datasets],
+            ["SyntheticTask", "MortalityPredictionMIMIC4"],
+        )
+
+    def test_the_same_task_twice_is_rejected(self):
+        entry = document()["datasets"][0]
+        again = copy.deepcopy(entry)
+        again["task"]["params"] = {"mode": "binary"}  # cells could not tell them apart
+        with self.assertRaisesRegex(ValueError, "duplicate"):
+            parse_suite(document(datasets=[entry, again]))
+
+
 class TestExpansion(unittest.TestCase):
     def setUp(self):
         self.suite = parse_suite(document())
