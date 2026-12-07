@@ -40,6 +40,7 @@ Available Methods
    pyhealth.calib.predictionset.LABEL
    pyhealth.calib.predictionset.SCRIB
    pyhealth.calib.predictionset.FavMac
+   pyhealth.calib.predictionset.ConformalRiskControl
    pyhealth.calib.predictionset.CovariateLabel
    pyhealth.calib.predictionset.LabelShift
    pyhealth.calib.predictionset.RC3P
@@ -192,6 +193,14 @@ GroupConditionalConformal (Fair / Group-Conditional Conformal Prediction)
 --------------------------------------------------------------------------
 
 .. autoclass:: pyhealth.calib.predictionset.GroupConditionalConformal
+   :members:
+   :undoc-members:
+   :show-inheritance:
+
+ConformalRiskControl (Conformal Risk Control)
+---------------------------------------------
+
+.. autoclass:: pyhealth.calib.predictionset.ConformalRiskControl
    :members:
    :undoc-members:
    :show-inheritance:
