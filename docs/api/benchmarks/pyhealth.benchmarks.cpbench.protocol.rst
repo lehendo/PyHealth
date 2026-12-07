@@ -108,7 +108,8 @@ Online methods
 
 ``AdaptiveConformalInference`` processes the test part as a stream: each label is
 revealed after its own prediction, and suites set this feedback automatically. The
-stream is in dataset order, which is not necessarily time order.
+stream is in dataset order unless ``options: {order_by: ...}`` sorts it, by a sample
+field or by a registry shift axis such as ``{dataset: mimic4, axis: temporal}``.
 
 Judging coverage
 ----------------
