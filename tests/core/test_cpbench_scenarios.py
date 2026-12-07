@@ -163,6 +163,20 @@ class TestShiftSplit(ScenarioCase):
                 n_train, n_cal = len(self.owners(train)), len(self.owners(calibration))
                 self.assertLessEqual(abs(n_train / (n_train + n_cal) - ratios[0]), 1 / (n_train + n_cal) + 1e-9)
 
+    def test_three_ratios_add_a_validation_part_before_calibration(self):
+        two = self.parts(ratios=[0.5, 0.5], seed=3)
+        train, validation, calibration, test = self.parts(ratios=[0.5, 0.25, 0.25], seed=3)
+        np.testing.assert_array_equal(test, two[-1])
+        np.testing.assert_array_equal(train, two[0])  # same training patients
+        np.testing.assert_array_equal(np.sort(np.concatenate([validation, calibration])), two[1])
+        self.assertFalse(set(validation) & set(calibration))
+        for part in (validation, calibration):
+            self.assertGreater(len(part), 0)
+        # tiny shares still leave every part at least one patient
+        parts = self.parts(ratios=[0.999998, 0.000001, 0.000001], seed=3)
+        self.assertEqual(len(parts), 4)
+        self.assertTrue(all(len(p) for p in parts))
+
     def test_the_seed_changes_the_source_split_but_never_the_test_part(self):
         first, second = self.parts(seed=1), self.parts(seed=2)
         np.testing.assert_array_equal(first[2], second[2])
@@ -199,6 +213,7 @@ class TestShiftSplit(ScenarioCase):
             {"test_groups": []},
             {"test_groups": ["a", "a"]},
             {"test_groups": ["a"], "ratios": [0.5]},
+            {"test_groups": ["a"], "ratios": [0.25, 0.25, 0.25, 0.25]},
             {"test_groups": ["a"], "ratios": [0.6, 0.6]},
             {"test_groups": ["a"], "ratios": [0.0, 1.0]},
             {"test_groups": ["a"], "seed": True},
