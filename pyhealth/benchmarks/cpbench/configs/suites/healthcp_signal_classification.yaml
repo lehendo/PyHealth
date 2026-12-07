@@ -19,13 +19,13 @@ methods:
   - {name: label, class: pyhealth.calib.predictionset.LABEL}
   - {name: label_per_class, class: pyhealth.calib.predictionset.LABEL, options: {per_class_alpha: true}}
   - {name: rc3p, class: pyhealth.calib.predictionset.RC3P}
-  - {name: neighborhood, class: pyhealth.calib.predictionset.NeighborhoodLabel}
-  - {name: cluster, class: pyhealth.calib.predictionset.ClusterLabel}
+  - {name: neighborhood, class: pyhealth.calib.predictionset.NeighborhoodLabel, tune: {lambda_L: [10.0, 100.0, 1000.0]}}
+  - {name: cluster, class: pyhealth.calib.predictionset.ClusterLabel, tune: {n_clusters: [3, 5, 10]}}
   - {name: covariate_kde, class: pyhealth.calib.predictionset.CovariateLabel}
   - {name: covariate_kmm, class: pyhealth.calib.predictionset.CovariateLabel, options: {weights: kmm}}
   - {name: label_shift_bbse, class: pyhealth.calib.predictionset.LabelShift, options: {target_label_dist: bbse}}
   - {name: label_shift_oracle, class: pyhealth.calib.predictionset.LabelShift, options: {target_label_dist: oracle}}
-  - {name: aci, class: pyhealth.calib.predictionset.AdaptiveConformalInference}
+  - {name: aci, class: pyhealth.calib.predictionset.AdaptiveConformalInference, tune: {gamma: [0.001, 0.005, 0.05]}}
   - {name: scrib_001, class: pyhealth.calib.predictionset.SCRIB, params: {risk: 0.01}}
   - {name: scrib_005, class: pyhealth.calib.predictionset.SCRIB, params: {risk: 0.05}}
   - {name: scrib_01, class: pyhealth.calib.predictionset.SCRIB, params: {risk: 0.1}}

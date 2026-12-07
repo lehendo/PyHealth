@@ -59,6 +59,31 @@ class TestOfficialSuites(unittest.TestCase):
                         self.assertIn("subgroup", entry.attributes, needs_group)
 
 
+class TestFairTuning(unittest.TestCase):
+    TUNABLE = {  # the setting each method with one is tuned over, in every suite
+        "naive_raps": "raps_lambda", "naive_saps": "saps_lambda", "neighborhood": "lambda_L",
+        "cluster": "n_clusters", "aci": "gamma", "aci_ordered": "gamma", "normalized": "floor",
+    }
+
+    def test_every_method_with_a_setting_gets_the_same_budget(self):
+        for name in NAMES:
+            for method in load_suite(default_suite_path(name)).methods:
+                with self.subTest(suite=name, method=method.name):
+                    if method.name in self.TUNABLE:
+                        self.assertEqual(list(method.tune), [self.TUNABLE[method.name]])
+                        self.assertEqual(len(method.tune[self.TUNABLE[method.name]]), 3)
+                    else:
+                        self.assertFalse(method.tune)
+
+    def test_suites_that_tune_have_a_tune_split(self):
+        for name in NAMES:
+            suite = load_suite(default_suite_path(name))
+            if any(m.tune for m in suite.methods):
+                with self.subTest(suite=name):
+                    ratios = suite.split.params.get("ratios", suite.split.ratios) if suite.split.params else suite.split.ratios
+                    self.assertGreaterEqual(len(ratios), 3)
+
+
 class TestExpansion(unittest.TestCase):
     def test_every_suite_expands(self):
         for name in NAMES:

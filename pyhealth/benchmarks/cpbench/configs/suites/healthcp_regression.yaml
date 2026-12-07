@@ -11,9 +11,9 @@ device: cuda
 metrics: [miscoverage_overall_ps, interval_width, median_interval_width, mae]
 methods:
   - {name: split, class: pyhealth.calib.predictioninterval.SplitConformalRegressor}
-  - {name: normalized, class: pyhealth.calib.predictioninterval.NormalizedResidualRegressor}
+  - {name: normalized, class: pyhealth.calib.predictioninterval.NormalizedResidualRegressor, tune: {floor: [0.01, 0.1, 1.0]}}
   - {name: cqr, class: pyhealth.calib.predictioninterval.ConformalizedQuantileRegressor}
-  - {name: aci, class: pyhealth.calib.predictionset.AdaptiveConformalInference}
+  - {name: aci, class: pyhealth.calib.predictionset.AdaptiveConformalInference, tune: {gamma: [0.001, 0.005, 0.05]}}
   - {name: enbpi, class: pyhealth.calib.predictioninterval.EnbPI, options: {ensemble: {n_models: 30}}}
 datasets:
   - name: mimic4
