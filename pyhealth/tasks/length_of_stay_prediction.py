@@ -238,6 +238,47 @@ class LengthOfStayPredictionMIMIC4(BaseTask):
         return samples
 
 
+class LengthOfStayRegressionMIMIC4(LengthOfStayPredictionMIMIC4):
+    """Length of stay in days on MIMIC-IV, as a regression target.
+
+    Same visits and inputs as :class:`LengthOfStayPredictionMIMIC4`, with the label
+    ``los`` the stay's duration in days (a fraction for partial days) instead of one
+    of ten categories. Visits whose discharge precedes admission are left out.
+
+    Note:
+        As in the classification task, the inputs include the visit's own diagnosis
+        and procedure codes, which are assigned at discharge. Results therefore
+        describe retrospective prediction, not prediction at admission.
+
+    Attributes:
+        output_schema (Dict): ``los`` as a z-scored regression label, with the
+            statistics learned on the training split.
+
+    Examples:
+        >>> from pyhealth.datasets import MIMIC4Dataset
+        >>> dataset = MIMIC4Dataset(  # doctest: +SKIP
+        ...     ehr_root="/data/mimiciv/3.1",
+        ...     ehr_tables=["diagnoses_icd", "procedures_icd", "prescriptions"],
+        ... )
+        >>> samples = dataset.set_task(LengthOfStayRegressionMIMIC4())  # doctest: +SKIP
+    """
+
+    task_name: str = "LengthOfStayRegressionMIMIC4"
+    output_schema: Dict = {"los": ("regression", {"normalization": "zscore"})}
+
+    def __call__(self, patient: Patient) -> List[Dict]:
+        days = {}
+        for admission in patient.get_events(event_type="admissions"):
+            discharge = datetime.strptime(admission.dischtime, "%Y-%m-%d %H:%M:%S")
+            days[admission.hadm_id] = (discharge - admission.timestamp).total_seconds() / 86400.0
+
+        return [
+            {**sample, "los": days[sample["visit_id"]]}
+            for sample in super().__call__(patient)
+            if days[sample["visit_id"]] >= 0
+        ]
+
+
 class LengthOfStayPredictioneICU(BaseTask):
     """Task for predicting length of stay using eICU dataset.
 
