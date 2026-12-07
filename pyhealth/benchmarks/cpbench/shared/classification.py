@@ -289,7 +289,16 @@ def score_multiclass_predictions(
     names = list(metric_names)
     extra = [name for name in names if name in SET_METRICS]
     native = [name for name in names if name not in SET_METRICS]
+    # AUROC needs every class among the test labels; without one it is NaN, which the
+    # report counts, and the run keeps its other metrics.
+    classes = np.asarray(predictions["y_prob"]).shape[1] if native else 0
+    undefined = [
+        name for name in native
+        if name.startswith("roc_auc") and len(np.unique(predictions["y_true"])) < classes
+    ]
+    native = [name for name in native if name not in undefined]
     metrics = dict(multiclass_metrics_fn(**predictions, metrics=native)) if native else {}
+    metrics.update({name: float("nan") for name in undefined})
     if extra:
         metrics.update(
             set_metrics(predictions["y_true"], predictions["y_predset"], extra, alpha)

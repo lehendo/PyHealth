@@ -90,7 +90,9 @@ def run(evaluation: Evaluation, cache_dir: Path | None) -> Result:
     metrics = dict(multilabel_metrics_fn(**predictions, metrics=native)) if native else {}
     if extra:
         metrics.update(
-            multilabel_set_metrics(predictions["y_true"], predictions["y_predset"], extra)
+            multilabel_set_metrics(
+                predictions["y_true"], predictions["y_predset"], extra, predictions["y_prob"]
+            )
         )
 
     metadata = {"class_labels": sorted(vocabulary, key=vocabulary.get)}
