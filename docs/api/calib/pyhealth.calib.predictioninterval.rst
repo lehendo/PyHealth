@@ -39,3 +39,12 @@ DRCOSARC
    :members:
    :show-inheritance:
 
+EnbPI
+-----
+
+.. autoclass:: pyhealth.calib.predictioninterval.EnbPI
+   :members:
+   :show-inheritance:
+
+.. autofunction:: pyhealth.calib.predictioninterval.bootstrap_indices
+

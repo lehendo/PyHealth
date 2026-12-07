@@ -26,6 +26,7 @@ from pyhealth.models import BaseModel
 
 from .drcosarc import DRCOSARC
 from .survival import ConformalizedSurvivalDistribution
+from .enbpi import EnbPI, bootstrap_indices
 
 __all__ = [
     "SplitConformalRegressor",
@@ -33,6 +34,8 @@ __all__ = [
     "ConformalizedQuantileRegressor",
     "ConformalizedSurvivalDistribution",
     "DRCOSARC",
+    "EnbPI",
+    "bootstrap_indices",
 ]
 
 
