@@ -102,7 +102,7 @@ class WithSampleAttributes(BaseTask):
     ``{"from": "patients.anchor_age", "bins": [45, 65, 80]}`` gives age bands and
     ``{"from": "admissions.race", "categories": "race_ethnicity"}`` the five groups of
     :func:`race_ethnicity`. The fields are not model inputs; they serve as subgroups
-    (``subgroup_key``, ``group_key``). Everything else is the wrapped task.
+    (a dataset entry's ``subgroups``, or ``group_key``). Everything else is the wrapped task.
 
     Examples:
         >>> from pyhealth.tasks import MortalityPredictionMIMIC4

@@ -153,9 +153,12 @@ def _component(value, name, extra_keys=()):
 
 def _validate_protocol(
     *, split, seed=0, batch_size=32, device="cpu", order="dataset", feedback="none",
-    redraw=None, tuning=False,
+    redraw=None, tuning=False, subgroups=None,
 ):
     _component(split, "protocol.split")
+
+    if subgroups is not None and not _field_names(subgroups):
+        raise ValueError("protocol.subgroups must list distinct sample field names")
 
     if not isinstance(tuning, bool):
         raise ValueError("protocol.tuning must be a boolean")
@@ -199,6 +202,15 @@ def _validate_protocol(
         or not feedback
     ):
         raise TypeError("protocol.order and protocol.feedback must be nonempty strings")
+
+
+def _field_names(value):
+    return (
+        isinstance(value, (list, tuple))
+        and len(value) > 0
+        and all(isinstance(name, str) and name for name in value)
+        and len(set(value)) == len(value)
+    )
 
 
 @contextmanager

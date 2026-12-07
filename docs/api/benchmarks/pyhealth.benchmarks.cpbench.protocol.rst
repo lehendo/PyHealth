@@ -148,16 +148,26 @@ or ``oracle`` to take them from the test labels as a reference.
 Subgroups from patient records
 ------------------------------
 
-A dataset entry's task may add record fields to every sample, for ``subgroup_key`` and
-``group_key``:
+A dataset entry's task may add record fields to every sample, and the entry may list
+the fields to report as subgroups:
 
 .. code-block:: yaml
 
     task:
       class: pyhealth.tasks.MortalityPredictionMIMIC4
-      attributes: {subgroup: patients.gender}
+      attributes:
+        sex: patients.gender
+        age_band: {from: patients.anchor_age, bins: [45, 65, 80]}
+        race_ethnicity: {from: admissions.race, categories: race_ethnicity}
+    subgroups: [sex, age_band, race_ethnicity]
+
+Every method then reports, for each field and group, its miscoverage and set size or
+interval width (false negative rate for multilabel sets), the worst group and the gap.
+``group_conditional`` calibrates per group instead, with ``params: {group_key: sex}``.
 
 .. autoclass:: pyhealth.benchmarks.cpbench.shared.sample_attributes.WithSampleAttributes
+
+.. autofunction:: pyhealth.benchmarks.cpbench.shared.subgroups.group_report
 
 Timing
 ------
