@@ -6,6 +6,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 import numpy as np
+import torch
 from filelock import FileLock
 
 from pyhealth.benchmarks import Evaluation
@@ -16,6 +17,7 @@ from pyhealth.datasets import (
     Split,
     get_dataloader,
 )
+from pyhealth.calib.predictioninterval import bootstrap_indices
 from pyhealth.models import BaseModel
 from pyhealth.trainer import Trainer
 from pyhealth.utils import preserve_rng_state
@@ -89,9 +91,11 @@ def prediction_cache_path(params, cache_dir):
 
 def _model_cache_key(params):
     protocol = params["protocol"]
+    member = {"bootstrap": protocol["bootstrap"]} if "bootstrap" in protocol else {}
 
     return Evaluation(
         {
+            **member,
             "dataset": params["dataset"],
             "task": params["task"],
             "model": params["model"],
@@ -263,9 +267,52 @@ def _prepare_model_and_splits(
     if missing:
         raise ValueError(f"adapter requires missing splits: {sorted(missing)}")
 
-    model = prepare_model(model_spec, splits, protocol, checkpoint=checkpoint)
+    model = prepare_model(
+        model_spec,
+        splits if checkpoint is not None else _training_splits(splits, protocol),
+        protocol,
+        checkpoint=checkpoint,
+    )
 
     return params, splits, model
+
+
+def _training_splits(splits, protocol):
+    """The splits a model trains on: an ensemble member gets its bootstrap sample.
+
+    ``protocol["bootstrap"]`` is ``{"index", "n_models", "block_size"}``. The member is
+    also seeded by its index, so it does not depend on which members were cached.
+    """
+    spec = protocol.get("bootstrap")
+    if not spec:
+        return splits
+    seed = protocol.get("seed", 0)
+    rows = bootstrap_indices(
+        len(splits["train"]), spec["n_models"], spec["block_size"], seed
+    )[spec["index"]]
+    torch.manual_seed(seed * 1000 + spec["index"])
+
+    return {**splits, "train": splits["train"].subset([int(i) for i in rows])}
+
+
+def prepare_bootstrap_model(params, splits, cache_dir=None):
+    """Train or load one ensemble member on splits that are already loaded.
+
+    Examples:
+        >>> model = prepare_bootstrap_model(params, splits, cache_dir)  # doctest: +SKIP
+    """
+    protocol = params["protocol"]
+    with preserve_rng_state():
+        if cache_dir is None:
+            return prepare_model(params["model"], _training_splits(splits, protocol), protocol)
+        checkpoint = Path(cache_dir) / "cpbench" / "checkpoints" / _model_cache_key(params)
+        checkpoint.parent.mkdir(parents=True, exist_ok=True)
+        with FileLock(str(checkpoint) + ".lock"):
+            if checkpoint.exists():
+                return prepare_model(params["model"], splits, protocol, checkpoint=checkpoint)
+            model = prepare_model(params["model"], _training_splits(splits, protocol), protocol)
+            save_checkpoint(model, splits["train"], checkpoint)
+            return model
 
 
 def _prediction_metadata(model, splits):
