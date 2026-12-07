@@ -150,6 +150,8 @@ def expand(
             entry.name, profile=entry.profile, roots=roots, cache_root=cache_root
         )
         task = {"class": resolve(entry.task.path), "params": dict(entry.task.params)}
+        if entry.attributes:  # absent otherwise, so other evaluations keep their ids
+            task["attributes"] = dict(entry.attributes)
         for model in entry.models:
             model_block = {
                 "class": resolve(model.cls),

@@ -64,6 +64,7 @@ class DatasetEntry:
     models: Tuple[ModelSpec, ...]
     profile: str = "full"
     methods: Optional[Tuple[str, ...]] = None
+    attributes: Mapping[str, str] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -160,7 +161,10 @@ def _dataset(raw: Mapping) -> DatasetEntry:
     if profile not in PROFILES:
         raise ValueError(f"{where}: profile must be one of {PROFILES}, got {profile!r}")
     task = raw["task"]
-    _only(task, {"class", "params"}, {"class"}, f"{where} task")
+    _only(task, {"class", "params", "attributes"}, {"class"}, f"{where} task")
+    attributes = task.get("attributes") or {}
+    if not isinstance(attributes, Mapping):
+        raise ValueError(f"{where} task: attributes must map sample fields to table.column")
     models = tuple(_model(m) for m in raw["models"])
     if not models:
         raise ValueError(f"{where}: needs at least one model")
@@ -172,6 +176,7 @@ def _dataset(raw: Mapping) -> DatasetEntry:
         models=models,
         profile=profile,
         methods=None if methods is None else tuple(str(m) for m in methods),
+        attributes=dict(attributes),
     )
 
 

@@ -145,6 +145,20 @@ or ``oracle`` to take them from the test labels as a reference.
 
 .. autofunction:: pyhealth.benchmarks.cpbench.shared.label_shift.target_label_distribution
 
+Subgroups from patient records
+------------------------------
+
+A dataset entry's task may add record fields to every sample, for ``subgroup_key`` and
+``group_key``:
+
+.. code-block:: yaml
+
+    task:
+      class: pyhealth.tasks.MortalityPredictionMIMIC4
+      attributes: {subgroup: patients.gender}
+
+.. autoclass:: pyhealth.benchmarks.cpbench.shared.sample_attributes.WithSampleAttributes
+
 Judging coverage
 ----------------
 
