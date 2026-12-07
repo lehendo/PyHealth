@@ -13,7 +13,7 @@ from pyhealth.benchmarks.cpbench import CPBench
 from pyhealth.benchmarks.cpbench.shared import evaluation_preparation as preparation
 from pyhealth.benchmarks.cpbench.shared.classification import predict_classification_sets
 from pyhealth.benchmarks.cpbench.shared.set_metrics import multilabel_set_metrics
-from pyhealth.calib.predictionset import ConformalRiskControl, LearnThenTest
+from pyhealth.calib.predictionset import ConformalRiskControl, FavMac, LearnThenTest
 from pyhealth.datasets import PatientSplit
 from pyhealth.models import MLP
 
@@ -56,6 +56,34 @@ class TestMultilabelMetrics(unittest.TestCase):
     def test_unknown_name(self):
         with self.assertRaisesRegex(ValueError, "unknown"):
             multilabel_set_metrics(self.TRUTH, self.SETS, ["recall"])
+
+
+class TestFavMacMetrics(unittest.TestCase):
+    def item(self, metrics):
+        params = dict(evaluation().params)
+        params["method"] = {"class": FavMac, "params": {"target_cost": 1.0},
+                            "options": {"calibration_kwargs": {}}}
+        params["metrics"] = list(metrics)
+        return Evaluation(params)
+
+    def test_favmac_reports_the_set_metrics_of_the_other_multilabel_methods(self):
+        extra = ["false_negative_rate", "false_discovery_rate", "empty_rate"]
+        with tempfile.TemporaryDirectory() as directory:
+            result = run(self.item(["set_size"] + extra), Path(directory))
+            self.assertEqual(result.status, "success", result.metadata)
+            with np.load(result.artifact) as saved:
+                expected = multilabel_set_metrics(saved["y_true"], saved["y_predset"], extra)
+                size = saved["y_predset"].sum(1).mean()
+        for name in extra:
+            self.assertAlmostEqual(result.metrics[name], expected[name], msg=name)
+        self.assertAlmostEqual(result.metrics["set_size"], size)
+
+    def test_only_native_or_only_set_metrics(self):
+        for metrics in (["set_size"], ["empty_rate"]):
+            with self.subTest(metrics=metrics):
+                result = run(self.item(metrics))
+                self.assertEqual(result.status, "success", result.metadata)
+                self.assertEqual(sorted(result.metrics), metrics)
 
 
 class TestAdapter(unittest.TestCase):
