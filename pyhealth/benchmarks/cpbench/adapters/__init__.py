@@ -8,6 +8,7 @@ from pyhealth.calib.predictioninterval import (
     ConformalizedQuantileRegressor,
     ConformalizedSurvivalDistribution,
     DRCOSARC,
+    EnbPI,
     NormalizedResidualRegressor,
     SplitConformalRegressor,
 )
@@ -30,6 +31,7 @@ from pyhealth.calib.predictionset import (
 from . import (
     cluster_label,
     covariate_label,
+    enbpi,
     favmac,
     fixed_calibration,
     group_conditional,
@@ -55,6 +57,7 @@ ADAPTERS = {
     ConformalizedQuantileRegressor: regression,
     ConformalizedSurvivalDistribution: survival,
     DRCOSARC: survival,
+    EnbPI: enbpi,
     ClusterLabel: cluster_label,
     CovariateLabel: covariate_label,
     GroupConditionalConformal: group_conditional,

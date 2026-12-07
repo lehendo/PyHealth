@@ -178,6 +178,15 @@ model that returns embeddings.
 
 .. autofunction:: pyhealth.metrics.prediction_set.worst_slab_coverage
 
+EnbPI
+-----
+
+``EnbPI`` trains a bootstrap ensemble of the suite's model on the training split
+(``options: {ensemble: {n_models: 30, block_size: 1}}``), streams the calibration split
+through its online update and then the test split. Members are cached and shared by all
+re-draws of a seed. It uses each test outcome after predicting it, like
+``AdaptiveConformalInference``.
+
 Judging coverage
 ----------------
 
