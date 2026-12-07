@@ -58,6 +58,12 @@ datasets:
       download: false
     description: NIH ChestX-ray14; the root holds the label CSV and images/.
 
+  covid19cxr:
+    dataset_class: COVID19CXRDataset
+    modality: imaging
+    root_marker: COVID.metadata.xlsx
+    description: COVID-19 Radiography Database (chest X-rays, four classes); the root holds the metadata xlsx files and one folder per class.
+
   ptbxl:
     dataset_class: PTBXLDataset
     modality: ecg
