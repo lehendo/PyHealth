@@ -31,3 +31,11 @@ ConformalizedSurvivalDistribution
 .. autoclass:: pyhealth.calib.predictioninterval.ConformalizedSurvivalDistribution
    :members:
    :show-inheritance:
+
+DRCOSARC
+--------
+
+.. autoclass:: pyhealth.calib.predictioninterval.DRCOSARC
+   :members:
+   :show-inheritance:
+
