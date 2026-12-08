@@ -215,5 +215,32 @@ class TestUse(unittest.TestCase):
             calibrated("multiclass", np.zeros((0, 4), np.float32), np.zeros(0, np.int64))
 
 
+
+class TestSortedScores(unittest.TestCase):
+    """The running sorted list gives the quantile of sorting all scores each step."""
+
+    def test_matches_the_split_conformal_quantile_with_and_without_a_window(self):
+        from pyhealth.calib.predictionset.base_conformal import _query_quantile
+
+        rng = np.random.default_rng(0)
+        for window in (None, 1, 7, 40):
+            with self.subTest(window=window):
+                method = AdaptiveConformalInference.__new__(AdaptiveConformalInference)
+                method.window, method.alpha, method.gamma = window, 0.2, 0.05
+                # rounded scores, so the window often drops one of several equal values
+                method._calibration_scores = np.round(rng.random(25), 1)
+                method.reset()
+                for step in range(300):
+                    expected = (
+                        np.inf if method.alpha_t <= 0 else -np.inf if method.alpha_t >= 1
+                        else _query_quantile(np.asarray(method._scores), method.alpha_t)
+                    )
+                    threshold = method._threshold()
+                    self.assertEqual(threshold, expected, step)
+                    score = round(float(rng.random()), 1)
+                    method._update(score, score > threshold)
+                self.assertEqual(method._sorted, sorted(method._scores))
+                self.assertEqual(len(method._scores), min(window or 325, 325))
+
 if __name__ == "__main__":
     unittest.main()
