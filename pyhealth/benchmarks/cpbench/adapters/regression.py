@@ -1,15 +1,12 @@
 """Held-out evaluation of conformal prediction intervals for regression."""
 
 import hashlib
-import os
-import pickle
 from copy import deepcopy
 from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
 import torch
-from filelock import FileLock
 
 from pyhealth.benchmarks import Evaluation, Result
 from pyhealth.benchmarks.cpbench.shared.collection import collect_predictions
@@ -20,6 +17,7 @@ from pyhealth.benchmarks.cpbench.shared.evaluation_preparation import (
     require_protocol,
 )
 from pyhealth.benchmarks.cpbench.shared.model_outputs import save_predictions
+from pyhealth.benchmarks.cpbench.shared.reuse import charge, once
 
 INTERVAL_METRICS = (
     "miscoverage_overall_ps",
@@ -119,17 +117,15 @@ def fit_once(predictor, train, params, cache_dir):
     settings = {name: getattr(predictor, name) for name in predictor.fit_params}
     name = Evaluation({"method": type(predictor), "settings": settings}).id[:32]
     path = root / "helpers" / key / f"{name}-{hashlib.sha256(weights).hexdigest()[:16]}.pkl"
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with FileLock(str(path) + ".lock"):
-        if path.exists():
-            with open(path, "rb") as file:
-                predictor.load_fit_state(pickle.load(file))
-            return
+
+    def fit():
         predictor.fit(train)
-        pending = path.with_suffix(".tmp")
-        with open(pending, "wb") as file:
-            pickle.dump(predictor.fit_state(), file)
-        os.replace(pending, path)
+        return predictor.fit_state()
+
+    state, spent, reused = once(path, fit)
+    if reused:  # a fit made here was timed as it ran
+        predictor.load_fit_state(state)
+        charge(spent)
 
 
 def run(evaluation: Evaluation, cache_dir: Path | None) -> Result:

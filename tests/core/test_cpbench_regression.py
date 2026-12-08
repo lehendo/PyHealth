@@ -111,7 +111,7 @@ class TestOneFitPerModel(unittest.TestCase):
                 NormalizedResidualRegressor, self.items(NormalizedResidualRegressor), Path(directory)
             )
             self.assertEqual(calls, [(0.2, 1)])  # seeded with the training seed
-            self.assertEqual(len(list(Path(directory).glob("cpbench/helpers/*/*.pkl"))), 1)
+            self.assertEqual(len(list(Path(directory).glob("cpbench/helpers/*/*.pkl"))), 1)  # one helper
         fresh = [run(item) for item in self.items(NormalizedResidualRegressor)]
         calls, uncached = self.counted(
             NormalizedResidualRegressor, self.items(NormalizedResidualRegressor), None
