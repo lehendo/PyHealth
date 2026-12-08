@@ -119,6 +119,7 @@ from .cbis_ddsm import CBISDDSMDataset as CBISDDSMDataset
 from .isic2020 import ISIC2020Dataset as ISIC2020Dataset
 from .sample_dataset import SampleBuilder, SampleDataset, create_sample_dataset
 from .abide import ABIDEDataset as ABIDEDataset
+from .pooled import PooledDataset
 from .shhs import SHHSDataset
 from .sleepedf import SleepEDFDataset
 from .nsrr_sleep import NSRRSleepDataset as NSRRSleepDataset

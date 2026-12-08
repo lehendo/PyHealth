@@ -71,11 +71,13 @@ class TestPackagedRegistry(unittest.TestCase):
     def test_expected_datasets_registered(self):
         self.assertEqual(
             set(list_datasets()),
-            {"mimic3", "mimic4", "eicu", "tuev", "tuab", "chestxray14", "ptbxl", "covid19cxr", "msd_hippocampus", "nsrr_shhs"},
+            {"mimic3", "mimic4", "eicu", "tuev", "tuab", "chestxray14", "ptbxl", "covid19cxr", "msd_hippocampus", "nsrr_shhs", "mimic4_eicu"},
         )
 
     def test_every_dataset_class_exists_and_accepts_the_kwargs_we_pass(self):
         for name, spec in load_specs().items():
+            if spec.pooled:
+                continue  # see TestPooled
             with self.subTest(dataset=name):
                 cls = getattr(datasets_module, spec.dataset_class, None)
                 self.assertIsNotNone(cls, f"{spec.dataset_class} not in pyhealth.datasets")
