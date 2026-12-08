@@ -23,7 +23,8 @@ class TestOfficialSuites(unittest.TestCase):
             "healthcp_ehr_classification", "healthcp_generation", "healthcp_imaging_classification",
             "healthcp_multilabel", "healthcp_regression", "healthcp_shift_eicu_midwest",
             "healthcp_shift_eicu_northeast", "healthcp_shift_eicu_south", "healthcp_shift_eicu_west",
-            "healthcp_shift_mimic4_temporal", "healthcp_signal_classification", "healthcp_sleep_staging",
+            "healthcp_shift_mimic4_temporal", "healthcp_shift_mimic4_to_eicu", "healthcp_signal_classification",
+            "healthcp_sleep_staging",
         ])
 
     def test_every_suite_follows_the_protocol_and_names_real_things(self):
@@ -54,7 +55,7 @@ class TestOfficialSuites(unittest.TestCase):
     def test_subgroups_are_every_recorded_attribute(self):
         recorded = {
             "mimic4": ["sex", "age_band", "race_ethnicity"], "eicu": ["sex", "age_band", "race_ethnicity"],
-            "ptbxl": ["sex", "age_band"], "chestxray14": ["sex", "age_band"], "tuev": [], "covid19cxr": [], "nsrr_shhs": [],
+            "ptbxl": ["sex", "age_band"], "chestxray14": ["sex", "age_band"], "tuev": [], "covid19cxr": [], "nsrr_shhs": [], "mimic4_eicu": ["sex", "age_band", "race_ethnicity"],
         }
         for name in NAMES:
             suite = load_suite(default_suite_path(name))
@@ -62,7 +63,9 @@ class TestOfficialSuites(unittest.TestCase):
                 with self.subTest(suite=name, task=entry.task.path):
                     self.assertEqual(list(entry.subgroups), recorded[entry.name])
                     # the superclass task already puts sex on its samples
-                    own = {"sex"} if entry.task.path.endswith("PTBXLSuperclassClassification") else set()
+                    own = {"sex"} if entry.task.path.endswith(
+                        ("PTBXLSuperclassClassification", "CrossSiteNextAdmissionMortality")
+                    ) else set()
                     self.assertEqual(list(entry.attributes), [f for f in recorded[entry.name] if f not in own])
                     selected = [m for m in suite.methods if entry.methods is None or m.name in entry.methods]
                     keys = {m.params["group_key"] for m in selected if "group_key" in m.params}
