@@ -10,6 +10,7 @@ import numpy as np
 
 from pyhealth.benchmarks import Evaluation
 from pyhealth.benchmarks.cpbench import CPBench
+from pyhealth.benchmarks.cpbench.adapters import generation
 from pyhealth.benchmarks.cpbench.adapters.generation import GENERATION_METRICS, make_record
 from pyhealth.benchmarks.cpbench.protocol import expand, parse_suite
 from pyhealth.benchmarks.cpbench.shared import evaluation_preparation as preparation
@@ -157,6 +158,32 @@ class TestAdapter(unittest.TestCase):
             again = run(evaluation(redraw=0, alpha=0.2, epochs=2), Path(directory))
         self.assertEqual(len(calls), 64)
         self.assertEqual(again.metrics, results[0].metrics)
+
+    def test_an_interrupted_run_keeps_what_it_sampled(self):
+        original = GPT2.sample_next_visit
+        calls = []
+
+        def fail_at_40(self, visits, **kwargs):
+            if len(calls) == 39:
+                raise RuntimeError("interrupted")
+            calls.append(kwargs["seed"])
+            return original(self, visits, **kwargs)
+
+        def count(self, visits, **kwargs):
+            calls.append(kwargs["seed"])
+            return original(self, visits, **kwargs)
+
+        with tempfile.TemporaryDirectory() as directory, patch.object(generation, "SAVE_EVERY", 16):
+            with patch.object(GPT2, "sample_next_visit", fail_at_40):
+                self.assertEqual(run(evaluation(epochs=3), Path(directory)).status, "failed")
+            (stored,) = (Path(directory) / "cpbench/predictions/generation").glob("*.json")
+            self.assertEqual(len(json.loads(stored.read_text())), 32)
+            calls.clear()
+            with patch.object(GPT2, "sample_next_visit", count):
+                resumed = run(evaluation(epochs=3), Path(directory))
+            self.assertEqual(resumed.status, "success", resumed.metadata)
+            self.assertEqual(len(calls), 80 - 32)
+        self.assertEqual(resumed.metrics, run(evaluation(epochs=3)).metrics)
 
     def test_cached_and_uncached_agree(self):
         with tempfile.TemporaryDirectory() as directory:
