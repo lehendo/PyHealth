@@ -23,7 +23,7 @@ methods:
 datasets:
   - name: eicu
     task:
-      class: pyhealth.tasks.MortalityPredictionEICU
+      class: pyhealth.tasks.InHospitalMortality24hEICU
       attributes:
         sex: patient.gender
         age_band: {from: patient.age, bins: [45, 65, 80]}

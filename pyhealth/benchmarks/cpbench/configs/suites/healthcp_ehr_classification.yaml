@@ -87,7 +87,7 @@ datasets:
         training: {epochs: 50, monitor: loss, monitor_criterion: min, patience: 5}
   - name: eicu
     task:
-      class: pyhealth.tasks.MortalityPredictionEICU
+      class: pyhealth.tasks.InHospitalMortality24hEICU
       attributes:
         sex: patient.gender
         age_band: {from: patient.age, bins: [45, 65, 80]}
