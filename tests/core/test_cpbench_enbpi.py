@@ -1,5 +1,6 @@
 """EnbPI through CPBench: a bootstrap ensemble trained once per seed."""
 
+import pickle
 import tempfile
 import unittest
 from pathlib import Path
@@ -12,6 +13,7 @@ from pyhealth.benchmarks import Evaluation
 from pyhealth.benchmarks.cpbench import CPBench
 from pyhealth.benchmarks.cpbench.benchmark import _seeded
 from pyhealth.benchmarks.cpbench.protocol import expand, parse_suite
+from pyhealth.benchmarks.cpbench.protocol.timing import method_timing
 from pyhealth.benchmarks.cpbench.shared import evaluation_preparation as preparation
 from pyhealth.calib.predictioninterval import EnbPI, bootstrap_indices
 from pyhealth.datasets import PatientSplit, create_sample_dataset, get_dataloader
@@ -140,6 +142,42 @@ class TestEnbPIAdapter(unittest.TestCase):
         self.assertEqual(len(seen), 4)
         self.assertNotEqual(results[0].metrics["interval_width"], results[2].metrics["interval_width"])
         self.assertEqual(len({str(r.artifact) for r in results}), 4)
+
+    def test_the_ensemble_is_fitted_once_and_every_run_is_charged_for_it(self):
+        calls, original = [], EnbPI.fit
+
+        def fit(self, train_dataset):
+            calls.append(1)
+            return original(self, train_dataset)
+
+        with tempfile.TemporaryDirectory() as directory, patch.object(EnbPI, "fit", fit):
+            root = Path(directory)
+            for draw, alpha in ((0, 0.2), (0, 0.3), (1, 0.2)):
+                self.assertEqual(run(evaluation(redraw=draw, alpha=alpha), root).status, "success")
+            self.assertEqual(len(calls), 1)
+
+            saved = next((root / "cpbench" / "helpers").glob("*/*.pkl"))
+            with open(saved, "rb") as file:
+                state, spent = pickle.load(file)
+            with open(saved, "wb") as file:  # make the recorded time easy to see
+                pickle.dump((state, spent + 1000.0), file)
+            with method_timing(EnbPI) as seconds:
+                self.assertEqual(run(evaluation(redraw=1, alpha=0.3), root).status, "success")
+            self.assertGreater(seconds["calibration_seconds"], 1000.0)
+            self.assertEqual(len(calls), 1)
+
+            # another member than the first with other weights: the saved fit is not its
+            for checkpoint in sorted((root / "cpbench" / "checkpoints").glob("*/model.ckpt")):
+                loaded = torch.load(checkpoint, map_location="cpu", weights_only=False)
+                before = checkpoint.read_bytes()
+                torch.save({k: v + 0.5 if v.is_floating_point() else v for k, v in loaded.items()}, checkpoint)
+                self.assertEqual(run(evaluation(redraw=2), root).status, "success")
+                self.assertEqual(len(calls), 2, checkpoint)
+                calls.pop()
+                checkpoint.write_bytes(before)
+                for other in (root / "cpbench" / "helpers").glob("*/*.pkl"):
+                    if other != saved:
+                        other.unlink()
 
     def test_bad_configuration_fails_before_training(self):
         cases = (

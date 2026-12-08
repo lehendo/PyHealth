@@ -17,7 +17,7 @@ from pyhealth.benchmarks.cpbench.shared.evaluation_preparation import (
 from pyhealth.benchmarks.cpbench.shared.model_outputs import save_predictions
 from pyhealth.calib.predictioninterval import bootstrap_indices
 
-from .regression import interval_metrics, original_units
+from .regression import fit_once, interval_metrics, original_units
 
 
 def run(evaluation: Evaluation, cache_dir: Path | None) -> Result:
@@ -25,7 +25,8 @@ def run(evaluation: Evaluation, cache_dir: Path | None) -> Result:
 
     ``method.options.ensemble`` gives ``n_models`` (default 30) and ``block_size``
     (default 1). Each member is the evaluation's model trained on its bootstrap sample
-    of the training split, cached like any model and shared by re-draws. The
+    of the training split, cached like any model and shared by re-draws. So is the
+    fit, which depends on neither the level nor the calibration draw. The
     calibration split is then run through the online update (``stream_calibration:
     false`` skips it), and the test split is streamed with each outcome used after its
     own prediction (``protocol.feedback`` must be ``"immediate"``).
@@ -70,7 +71,8 @@ def run(evaluation: Evaluation, cache_dir: Path | None) -> Result:
     ]
 
     predictor = params["method"]["class"](models, rows, **params["method"].get("params", {}))
-    predictor.fit(splits["train"])
+    others = [dict(member(index).params) for index in range(1, n_models)]
+    fit_once(predictor, splits["train"], params, cache_dir, others)
     streamed = options.get("stream_calibration", True)
     if streamed:
         predictor.calibrate(splits["calibration"])
