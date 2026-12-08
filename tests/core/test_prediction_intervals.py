@@ -177,5 +177,54 @@ class TestUse(unittest.TestCase):
             SplitConformalRegressor(RegressionModel(), alpha=0.1).calibrate(empty)
 
 
+
+class TestSharedFit(unittest.TestCase):
+    """A fitted helper moved to a new instance behaves like fitting that instance."""
+
+    @classmethod
+    def setUpClass(cls):
+        rng = np.random.default_rng(0)
+        x = rng.normal(size=(200, 4))
+        cls.parts = [
+            (x[a:b, 0], x[a:b, 0] + rng.normal(size=b - a) * (1 + np.abs(x[a:b, 1])), x[a:b])
+            for a, b in ((0, 120), (120, 200))
+        ]
+
+    def make(self, cls, **kwargs):
+        method = cls.__new__(cls)
+        method.alpha, method.random_state, method.fitted = 0.2, 3, False
+        for name, value in kwargs.items():
+            setattr(method, name, value)
+        return method
+
+    def check(self, cls, first, second):
+        train, new = self.parts
+        donor = self.make(cls, **first)
+        donor._fit(*train)
+        donor.fitted = True
+        taker, direct = self.make(cls, **second), self.make(cls, **second)
+        taker.load_fit_state(donor.fit_state())
+        direct._fit(*train)
+        self.assertTrue(taker.fitted)
+        np.testing.assert_allclose(taker._scores(*new), direct._scores(*new))
+        return taker, direct
+
+    def test_forest_is_shared_across_floors_and_threads(self):
+        taker, _ = self.check(
+            NormalizedResidualRegressor, {"floor": 0.01, "n_jobs": None}, {"floor": 1.0, "n_jobs": 2}
+        )
+        self.assertAlmostEqual(taker.offset, taker.mean_error)
+        self.assertEqual(taker.difficulty.n_jobs, None)
+
+    def test_quantile_regressors(self):
+        self.check(ConformalizedQuantileRegressor, {}, {})
+        self.assertIn("alpha", ConformalizedQuantileRegressor.fit_params)
+
+    def test_only_a_fitted_state_of_the_same_kind(self):
+        with self.assertRaisesRegex(RuntimeError, "not fitted"):
+            self.make(NormalizedResidualRegressor).fit_state()
+        with self.assertRaisesRegex(ValueError, "expected"):
+            self.make(ConformalizedQuantileRegressor).load_fit_state({"difficulty": 1})
+
 if __name__ == "__main__":
     unittest.main()
