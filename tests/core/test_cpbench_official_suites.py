@@ -86,6 +86,17 @@ class TestOfficialSuites(unittest.TestCase):
                         })
 
 
+class TestEICUTask(unittest.TestCase):
+    def test_eicu_uses_first_day_in_hospital_mortality(self):
+        used = {
+            entry.task.path
+            for name in NAMES
+            for entry in load_suite(default_suite_path(name)).datasets
+            if entry.name == "eicu"
+        }
+        self.assertEqual(used, {"pyhealth.tasks.InHospitalMortality24hEICU"})
+
+
 class TestFairTuning(unittest.TestCase):
     TUNABLE = {  # the setting each method with one is tuned over, in every suite
         "naive_raps": "raps_lambda", "naive_saps": "saps_lambda", "neighborhood": "lambda_L",
