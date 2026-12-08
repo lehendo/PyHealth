@@ -54,6 +54,8 @@ def portable_id(evaluation: Evaluation) -> str:
     if isinstance(dataset, dict) and isinstance(dataset.get("params"), dict):
         for name in MACHINE_PARAMETERS & set(dataset["params"]):
             del dataset["params"][name]
+        for source in dataset["params"].get("sources", {}).values():  # pooled datasets
+            source.pop("root", None)
     return Evaluation.from_dict(params).id
 
 
@@ -120,18 +122,23 @@ def dataset_fingerprints(suite: SuiteSpec, roots=None) -> Dict[str, Any]:
     for entry in suite.datasets:
         try:
             spec = get_spec(entry.name)
-            root = resolve_root(spec, roots)
+            members = {site: get_spec(site) for site in spec.pooled} or {None: spec}
+            places = {site: (member, resolve_root(member, roots)) for site, member in members.items()}
         except Exception as error:  # a custom dataset, or one that is not mounted here
             found[entry.name] = {"unresolved": str(error)[:200]}
             continue
-        files = sorted(glob.glob(str(root / spec.root_marker)))[:5]
-        found[entry.name] = {
-            "root": str(root),
-            "marker": spec.root_marker,
-            "marker_files": [
-                {"name": Path(f).name, "bytes": os.stat(f).st_size} for f in files if os.path.isfile(f)
-            ],
-        }
+        described = {}
+        for site, (member, root) in places.items():
+            files = sorted(glob.glob(str(root / member.root_marker)))[:5]
+            described[site] = {
+                "root": str(root),
+                "marker": member.root_marker,
+                "marker_files": [
+                    {"name": Path(f).name, "bytes": os.stat(f).st_size}
+                    for f in files if os.path.isfile(f)
+                ],
+            }
+        found[entry.name] = described.get(None, described)
     return found
 
 

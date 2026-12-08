@@ -46,6 +46,14 @@ datasets:
         lookup: {file: hospital.csv.gz, column: region}
     description: eICU Collaborative Research Database; the root holds the CSV tables.
 
+  mimic4_eicu:
+    dataset_class: PooledDataset
+    modality: ehr
+    pooled:
+      mimic4: {dataset: MIMIC4EHRDataset, tables: [patients, admissions, diagnoses_icd]}
+      eicu: {dataset: eICUDataset, tables: [diagnosis]}
+    description: MIMIC-IV and eICU read as one dataset, to train on one and test on the other.
+
   tuev:
     dataset_class: TUEVDataset
     modality: eeg
