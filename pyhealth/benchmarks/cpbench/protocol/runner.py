@@ -39,7 +39,6 @@ from .spec import SuiteSpec
 from .timing import TIMING_KEYS, method_timing
 
 RECORD_VERSION = 1
-CELL_FIELDS = ("dataset", "profile", "task", "model", "method", "alpha")
 
 
 def shard_of(portable: str, count: int) -> int:
@@ -260,14 +259,14 @@ def write_report(
     results, records = load_results(runs, out_dir, *more_dirs)
     rows = aggregate(runs, results)
     _add_timing(rows, runs, records)
-    by_cell: Dict[tuple, set] = {}
+    by_cell: Dict[tuple, set] = {}  # in the order aggregate builds its rows
     for run in runs:
+        used = by_cell.setdefault(run.cell_key, set())
         record = records.get(portable_id(run.evaluation))
         if record is not None:
-            by_cell.setdefault(run.cell_key, set()).add(record.get("gpu", "unknown"))
-    for row in rows:
-        key = tuple(sorted((field, row[field]) for field in CELL_FIELDS))
-        classes = sorted(by_cell.get(key, set()))
+            used.add(record.get("gpu", "unknown"))
+    for row, used in zip(rows, by_cell.values()):
+        classes = sorted(used)
         row["gpu_classes"] = classes
         row["mixed_hardware"] = len(classes) > 1
     out = Path(out_dir)

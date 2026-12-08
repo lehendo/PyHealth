@@ -1,25 +1,25 @@
-# HealthCP-Bench suite. DRAFT: model choices and training lengths are placeholders
-# that have not been tuned or validated at full scale.
+# HealthCP-Bench suite. DRAFT: model sizes and training limits have not been
+# validated at full scale.
 name: healthcp_ehr_classification
 description: "EHR classification on MIMIC-IV and eICU"
 seeds: [42, 43, 44, 45, 46]
 alphas: [0.01, 0.05, 0.1, 0.2]
 split: {class: pyhealth.datasets.PatientSplit, ratios: [0.6, 0.1, 0.3]}  # train, tune, held out
-redraws: {count: 20, calibration_fraction: 0.5}
+redraws: {count: 10, calibration_fraction: 0.5}
 batch_size: 64
 device: cuda
-metrics: [accuracy, ECE, miscoverage_overall_ps, miscoverage_ps, set_size, empty_rate, singleton_rate, singleton_accuracy, worst_class_coverage, class_coverage_gap, size_stratified_coverage_violation, worst_slab_coverage]
+metrics: [accuracy, roc_auc_weighted_ovr, ECE, miscoverage_overall_ps, miscoverage_ps, set_size, empty_rate, singleton_rate, singleton_accuracy, worst_class_coverage, class_coverage_gap, size_stratified_coverage_violation, worst_slab_coverage]
 methods:
-  - {name: naive_threshold, class: pyhealth.calib.predictionset.BaseConformal, params: {score_type: threshold}, options: {subgroup_key: subgroup}}
-  - {name: naive_aps, class: pyhealth.calib.predictionset.BaseConformal, params: {score_type: aps}, options: {subgroup_key: subgroup}}
-  - {name: naive_margin, class: pyhealth.calib.predictionset.BaseConformal, params: {score_type: margin}, options: {subgroup_key: subgroup}}
-  - {name: naive_topk, class: pyhealth.calib.predictionset.BaseConformal, params: {score_type: topk}, options: {subgroup_key: subgroup}}
-  - {name: naive_raps, class: pyhealth.calib.predictionset.BaseConformal, params: {score_type: raps}, options: {subgroup_key: subgroup}, tune: {raps_lambda: [0.01, 0.1, 1.0]}}
-  - {name: naive_saps, class: pyhealth.calib.predictionset.BaseConformal, params: {score_type: saps}, options: {subgroup_key: subgroup}, tune: {saps_lambda: [0.01, 0.1, 1.0]}}
-  - {name: label, class: pyhealth.calib.predictionset.LABEL, options: {subgroup_key: subgroup}}
-  - {name: label_per_class, class: pyhealth.calib.predictionset.LABEL, options: {per_class_alpha: true, subgroup_key: subgroup}}
-  - {name: rc3p, class: pyhealth.calib.predictionset.RC3P, options: {subgroup_key: subgroup}}
-  - {name: neighborhood, class: pyhealth.calib.predictionset.NeighborhoodLabel, options: {subgroup_key: subgroup}, tune: {lambda_L: [10.0, 100.0, 1000.0]}}
+  - {name: naive_threshold, class: pyhealth.calib.predictionset.BaseConformal, params: {score_type: threshold}}
+  - {name: naive_aps, class: pyhealth.calib.predictionset.BaseConformal, params: {score_type: aps}}
+  - {name: naive_margin, class: pyhealth.calib.predictionset.BaseConformal, params: {score_type: margin}}
+  - {name: naive_topk, class: pyhealth.calib.predictionset.BaseConformal, params: {score_type: topk}}
+  - {name: naive_raps, class: pyhealth.calib.predictionset.BaseConformal, params: {score_type: raps}, tune: {raps_lambda: [0.01, 0.1, 1.0]}}
+  - {name: naive_saps, class: pyhealth.calib.predictionset.BaseConformal, params: {score_type: saps}, tune: {saps_lambda: [0.01, 0.1, 1.0]}}
+  - {name: label, class: pyhealth.calib.predictionset.LABEL}
+  - {name: label_per_class, class: pyhealth.calib.predictionset.LABEL, options: {per_class_alpha: true}}
+  - {name: rc3p, class: pyhealth.calib.predictionset.RC3P}
+  - {name: neighborhood, class: pyhealth.calib.predictionset.NeighborhoodLabel, tune: {lambda_L: [10.0, 100.0, 1000.0]}}
   - {name: cluster, class: pyhealth.calib.predictionset.ClusterLabel, tune: {n_clusters: [3, 5, 10]}}
   - {name: covariate_kde, class: pyhealth.calib.predictionset.CovariateLabel}
   - {name: covariate_kmm, class: pyhealth.calib.predictionset.CovariateLabel, options: {weights: kmm}}
@@ -30,57 +30,75 @@ methods:
   - {name: scrib_005, class: pyhealth.calib.predictionset.SCRIB, params: {risk: 0.05}}
   - {name: scrib_01, class: pyhealth.calib.predictionset.SCRIB, params: {risk: 0.1}}
   - {name: scrib_02, class: pyhealth.calib.predictionset.SCRIB, params: {risk: 0.2}}
-  - {name: group_conditional, class: pyhealth.calib.predictionset.GroupConditionalConformal}
+  - {name: group_conditional_sex, class: pyhealth.calib.predictionset.GroupConditionalConformal, params: {group_key: sex}}
+  - {name: group_conditional_age_band, class: pyhealth.calib.predictionset.GroupConditionalConformal, params: {group_key: age_band}}
+  - {name: group_conditional_race_ethnicity, class: pyhealth.calib.predictionset.GroupConditionalConformal, params: {group_key: race_ethnicity}}
 datasets:
   - name: mimic4
     task:
       class: pyhealth.tasks.MortalityPredictionMIMIC4
-      attributes: {subgroup: patients.gender}
+      attributes:
+        sex: patients.gender
+        age_band: {from: patients.anchor_age, bins: [45, 65, 80]}
+        race_ethnicity: {from: admissions.race, categories: race_ethnicity}
+    subgroups: [sex, age_band, race_ethnicity]
     models:
       - name: rnn
         class: pyhealth.models.RNN
         params: {embedding_dim: 128, hidden_dim: 128}
-        training: {epochs: 10}
+        training: {epochs: 50, monitor: loss, monitor_criterion: min, patience: 5}
       - name: transformer
         class: pyhealth.models.Transformer
         params: {embedding_dim: 128}
-        training: {epochs: 10}
+        training: {epochs: 50, monitor: loss, monitor_criterion: min, patience: 5}
   - name: mimic4
     task:
       class: pyhealth.tasks.ReadmissionPredictionMIMIC4
-      attributes: {subgroup: patients.gender}
+      attributes:
+        sex: patients.gender
+        age_band: {from: patients.anchor_age, bins: [45, 65, 80]}
+        race_ethnicity: {from: admissions.race, categories: race_ethnicity}
+    subgroups: [sex, age_band, race_ethnicity]
     models:
       - name: rnn
         class: pyhealth.models.RNN
         params: {embedding_dim: 128, hidden_dim: 128}
-        training: {epochs: 10}
+        training: {epochs: 50, monitor: loss, monitor_criterion: min, patience: 5}
       - name: transformer
         class: pyhealth.models.Transformer
         params: {embedding_dim: 128}
-        training: {epochs: 10}
+        training: {epochs: 50, monitor: loss, monitor_criterion: min, patience: 5}
   - name: mimic4
     task:
       class: pyhealth.tasks.LengthOfStayPredictionMIMIC4
-      attributes: {subgroup: patients.gender}
+      attributes:
+        sex: patients.gender
+        age_band: {from: patients.anchor_age, bins: [45, 65, 80]}
+        race_ethnicity: {from: admissions.race, categories: race_ethnicity}
+    subgroups: [sex, age_band, race_ethnicity]
     models:
       - name: rnn
         class: pyhealth.models.RNN
         params: {embedding_dim: 128, hidden_dim: 128}
-        training: {epochs: 10}
+        training: {epochs: 50, monitor: loss, monitor_criterion: min, patience: 5}
       - name: transformer
         class: pyhealth.models.Transformer
         params: {embedding_dim: 128}
-        training: {epochs: 10}
+        training: {epochs: 50, monitor: loss, monitor_criterion: min, patience: 5}
   - name: eicu
     task:
-      class: pyhealth.tasks.MortalityPredictionEICU
-      attributes: {subgroup: patient.gender}
+      class: pyhealth.tasks.InHospitalMortality24hEICU
+      attributes:
+        sex: patient.gender
+        age_band: {from: patient.age, bins: [45, 65, 80]}
+        race_ethnicity: {from: patient.ethnicity, categories: race_ethnicity}
+    subgroups: [sex, age_band, race_ethnicity]
     models:
       - name: rnn
         class: pyhealth.models.RNN
         params: {embedding_dim: 128, hidden_dim: 128}
-        training: {epochs: 10}
+        training: {epochs: 50, monitor: loss, monitor_criterion: min, patience: 5}
       - name: transformer
         class: pyhealth.models.Transformer
         params: {embedding_dim: 128}
-        training: {epochs: 10}
+        training: {epochs: 50, monitor: loss, monitor_criterion: min, patience: 5}

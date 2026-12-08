@@ -219,6 +219,8 @@ Available Tasks
     SEER Temporal Survival Prediction <tasks/pyhealth.tasks.SEERTemporalSurvivalPrediction>
     Competing-Risk Preprocessing <tasks/pyhealth.tasks.competing_risks>
     In-Hospital Mortality (MIMIC-IV) <tasks/pyhealth.tasks.InHospitalMortalityMIMIC4>
+    In-Hospital Mortality, First ICU Day (eICU) <tasks/pyhealth.tasks.InHospitalMortality24hEICU>
+    Next-Admission Mortality (MIMIC-IV and eICU) <tasks/pyhealth.tasks.CrossSiteNextAdmissionMortality>
     In-Hospital Mortality (MEDS) <tasks/pyhealth.tasks.InHospitalMortalityMEDS>
     In-ICU Mortality over Time (EMDOT, MIMIC-IV) <tasks/pyhealth.tasks.InICUMortalityEMDOTMIMIC4>
     In-Hospital Mortality 48h (MIMIC-III) <tasks/pyhealth.tasks.InHospitalMortality48hMIMIC3>
@@ -354,6 +356,7 @@ Available Tasks
     ICU Acuity and Therapies (MIMIC-IV) <tasks/pyhealth.tasks.ICUAcuityMIMIC4>
     Brain Tumor MRI Classification <tasks/pyhealth.tasks.BrainTumorMRIClassification>
     Cancer Mutation Burden (TCGA) <tasks/pyhealth.tasks.CancerMutationBurden>
+    SPES Seizure Onset Zone Localization <tasks/pyhealth.tasks.SPESSOZLocalization>
     KEEP ancestor roll-up factory <tasks/pyhealth.tasks.keep>
     Survival Preprocessing (SUPPORT2) <tasks/pyhealth.tasks.SurvivalPreprocessSupport2>
     YAIB Tasks (MIMIC-IV) <tasks/pyhealth.tasks.yaib_mimic4>

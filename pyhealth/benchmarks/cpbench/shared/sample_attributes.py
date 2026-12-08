@@ -101,7 +101,8 @@ class WithSampleAttributes(BaseTask):
     the patient has none. A mapping groups the value instead:
     ``{"from": "patients.anchor_age", "bins": [45, 65, 80]}`` gives age bands and
     ``{"from": "admissions.race", "categories": "race_ethnicity"}`` the five groups of
-    :func:`race_ethnicity`. The fields are not model inputs; they serve as subgroups
+    :func:`race_ethnicity`. A source ``"sample.<field>"`` groups a field the task
+    already puts on each sample. The fields are not model inputs; they serve as subgroups
     (a dataset entry's ``subgroups``, or ``group_key``). Everything else is the wrapped task.
 
     Examples:
@@ -141,13 +142,24 @@ class WithSampleAttributes(BaseTask):
         if not samples:
             return samples
         values = {}
+        own = {}  # fields grouped from the sample itself
         for field, source in self.sample_attributes.items():
             table, column, how = _parse(field, source)
+            if table == "sample":
+                own[field] = (column, how)
+                continue
             events = patient.get_events(event_type=table)
             raw = events[0].attr_dict.get(column) if events else None
             values[field] = _value(raw, how)
         for sample in samples:
-            clash = values.keys() & sample.keys()
+            clash = (values.keys() | own.keys()) & sample.keys()
             if clash:
                 raise ValueError(f"the task's samples already have {sorted(clash)}")
-        return [{**sample, **values} for sample in samples]
+        return [
+            {
+                **sample,
+                **values,
+                **{field: _value(sample[column], how) for field, (column, how) in own.items()},
+            }
+            for sample in samples
+        ]
