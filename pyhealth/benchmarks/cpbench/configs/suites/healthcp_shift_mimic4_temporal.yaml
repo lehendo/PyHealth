@@ -7,7 +7,7 @@ alphas: [0.01, 0.05, 0.1, 0.2]
 split:
   class: pyhealth.benchmarks.cpbench.scenarios.ShiftSplit
   params: {dataset: mimic4, axis: temporal, test_groups: ["2017 - 2019", "2020 - 2022"], ratios: [0.65, 0.1, 0.25]}
-redraws: {count: 20, calibration_fraction: 0.5, calibrate_on: [source, pool]}
+redraws: {count: 10, calibration_fraction: 0.5, calibrate_on: [source, pool]}
 batch_size: 64
 device: cuda
 metrics: [accuracy, roc_auc_weighted_ovr, miscoverage_overall_ps, miscoverage_ps, set_size, worst_class_coverage, worst_slab_coverage]

@@ -35,7 +35,7 @@ class TestOfficialSuites(unittest.TestCase):
                 self.assertEqual(list(suite.seeds), [42, 43, 44, 45, 46])
                 alphas = [0.1, 0.2, 0.3, 0.4, 0.5] if name == "healthcp_generation" else [0.01, 0.05, 0.1, 0.2]
                 self.assertEqual(list(suite.alphas), alphas)
-                self.assertEqual(suite.redraws.count, 20)
+                self.assertEqual(suite.redraws.count, 10)
                 self.assertEqual(suite.device, "cuda")
                 for method in suite.methods:
                     cls = resolve(method.cls)

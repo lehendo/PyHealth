@@ -6,7 +6,7 @@ description: "Next-visit code generation on MIMIC-IV"
 seeds: [42, 43, 44, 45, 46]
 alphas: [0.1, 0.2, 0.3, 0.4, 0.5]
 split: {class: pyhealth.datasets.PatientSplit, ratios: [0.6, 0.4]}  # train, held out
-redraws: {count: 20, calibration_fraction: 0.5}
+redraws: {count: 10, calibration_fraction: 0.5}
 batch_size: 16
 device: cuda
 metrics: [miscoverage_overall_ps, set_size, samples_drawn, abstention_rate, any_admissible_rate]
