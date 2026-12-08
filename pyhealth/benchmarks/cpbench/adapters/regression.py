@@ -93,14 +93,15 @@ def interval_metrics(y_true, y_prob, y_interval, names):
     return {name: float(values[name]()) for name in names}
 
 
-def fit_once(predictor, train, params, cache_dir):
+def fit_once(predictor, train, params, cache_dir, members=()):
     """Fit the method's helper model once per trained model.
 
     The helper learns from the training data, which re-draws, tune candidates and, for
     some methods, levels share, so with a cache it is saved and reused; a random forest
     on a large training set takes hours. It is seeded with the training seed rather
     than each re-draw's method seed. ``predictor.fit_params`` names the settings that
-    change what is learned.
+    change what is learned. ``members`` are the params of the other models of an
+    ensemble, whose weights the helper depends on too.
 
     Examples:
         >>> fit_once(predictor, splits["train"], params, "cache")  # doctest: +SKIP
@@ -113,10 +114,12 @@ def fit_once(predictor, train, params, cache_dir):
     root = Path(cache_dir) / "cpbench"
     key = _model_cache_key(params)
     # a retrained model has other weights, so its helpers are others too
-    weights = (root / "checkpoints" / key / "model.ckpt").read_bytes()
+    weights = hashlib.sha256()
+    for model in (key, *map(_model_cache_key, members)):
+        weights.update((root / "checkpoints" / model / "model.ckpt").read_bytes())
     settings = {name: getattr(predictor, name) for name in predictor.fit_params}
     name = Evaluation({"method": type(predictor), "settings": settings}).id[:32]
-    path = root / "helpers" / key / f"{name}-{hashlib.sha256(weights).hexdigest()[:16]}.pkl"
+    path = root / "helpers" / key / f"{name}-{weights.hexdigest()[:16]}.pkl"
 
     def fit():
         predictor.fit(train)
