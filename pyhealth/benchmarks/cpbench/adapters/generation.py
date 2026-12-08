@@ -78,15 +78,22 @@ def _patient_seed(seed, patient_id):
     return int(digest[:8], 16)
 
 
-def _generate(model, dataset, sampling, seed, store):
+# new patients between saves: sampling a large pool takes hours
+SAVE_EVERY = 500
+
+
+def _generate(model, dataset, sampling, seed, store, save=lambda: None):
     """Samples for every patient of ``dataset``, adding new ones to ``store``."""
-    rows = []
+    rows, new = [], 0
     for batch in get_dataloader(dataset, 1, shuffle=False):
         patient = str(batch["patient_id"][0])
         if patient not in store:
             store[patient] = model.sample_next_visit(
                 batch["visits"], seed=_patient_seed(seed, patient), **sampling
             )[0]
+            new += 1
+            if new % SAVE_EVERY == 0:
+                save()
         rows.append(store[patient])
     return rows
 
@@ -145,15 +152,19 @@ def run(evaluation: Evaluation, cache_dir: Path | None) -> Result:
         if path.exists():
             store = json.loads(path.read_text())
     known = len(store)
+
+    def save():
+        if path is not None and len(store) > known:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            temporary = path.with_suffix(".tmp")
+            temporary.write_text(json.dumps(store))
+            temporary.replace(path)
+
     model.eval()
     with torch.no_grad():
-        calibration = _generate(model, splits["calibration"], sampling, seed, store)
-        test = _generate(model, splits["test"], sampling, seed, store)
-    if path is not None and len(store) > known:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        temporary = path.with_suffix(".tmp")
-        temporary.write_text(json.dumps(store))
-        temporary.replace(path)
+        calibration = _generate(model, splits["calibration"], sampling, seed, store, save)
+        test = _generate(model, splits["test"], sampling, seed, store, save)
+    save()
 
     predictor = params["method"]["class"](**params["method"].get("params", {}))
     predictor.calibrate([make_record(g, **judge) for g in calibration])
