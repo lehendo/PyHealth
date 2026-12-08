@@ -169,6 +169,7 @@ from .in_hospital_mortality_meds import (
 from .in_hospital_mortality_48h_mimic3 import (
     InHospitalMortality48hMIMIC3 as InHospitalMortality48hMIMIC3,
 )
+from .cross_site_mortality import CrossSiteNextAdmissionMortality as CrossSiteNextAdmissionMortality
 from .in_hospital_mortality_mimic4 import InHospitalMortalityMIMIC4
 from .kits23_classification import (
     KiTS23MalignancyClassification as KiTS23MalignancyClassification,

@@ -746,3 +746,4 @@ Available Datasets
     datasets/pyhealth.datasets.GoldTestSplit
     datasets/pyhealth.datasets.utils
     datasets/pyhealth.datasets.TCGARNASeqDataset
+    datasets/pyhealth.datasets.PooledDataset
