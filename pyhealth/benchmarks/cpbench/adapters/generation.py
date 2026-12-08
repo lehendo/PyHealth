@@ -16,6 +16,7 @@ from pyhealth.benchmarks.cpbench.shared.evaluation_preparation import (
     require_protocol,
 )
 from pyhealth.benchmarks.cpbench.shared.model_outputs import save_predictions
+from pyhealth.benchmarks.cpbench.shared.reuse import patient_ids
 from pyhealth.calib.generation import (
     GenerationRecord,
     jaccard_similarity,
@@ -82,8 +83,30 @@ def _patient_seed(seed, patient_id):
 SAVE_EVERY = 500
 
 
+# judged samples of this process, by (samples file, judge, patient)
+_JUDGED: dict = {}
+
+
+def _judged(generated, patients, judge, samples_file):
+    """Each patient's record; judging does not depend on the level or the re-draw."""
+    if samples_file is None:
+        return [make_record(g, **judge) for g in generated]
+    records = []
+    settings = (str(samples_file), judge["threshold"], judge["code_chars"])
+    for patient, sample in zip(patients, generated):
+        held = _JUDGED.get((*settings, patient))
+        if held is None or held[0] != sample["log_probs"]:  # not these samples
+            held = (sample["log_probs"], make_record(sample, **judge))
+            _JUDGED[(*settings, patient)] = held
+        records.append(held[1])
+    return records
+
+
 def _generate(model, dataset, sampling, seed, store, save=lambda: None):
     """Samples for every patient of ``dataset``, adding new ones to ``store``."""
+    patients = patient_ids(dataset)
+    if all(patient in store for patient in patients):  # reading them takes minutes
+        return [store[patient] for patient in patients]
     rows, new = [], 0
     for batch in get_dataloader(dataset, 1, shuffle=False):
         patient = str(batch["patient_id"][0])
@@ -167,10 +190,11 @@ def run(evaluation: Evaluation, cache_dir: Path | None) -> Result:
     save()
 
     predictor = params["method"]["class"](**params["method"].get("params", {}))
-    predictor.calibrate([make_record(g, **judge) for g in calibration])
+    predictor.calibrate(
+        _judged(calibration, patient_ids(splits["calibration"]), judge, path)
+    )
     missed, sizes, drawn, possible = [], [], [], []
-    for generated in test:
-        record = make_record(generated, **judge)
+    for record in _judged(test, patient_ids(splits["test"]), judge, path):
         out = predictor.predict(record)
         missed.append(not record.admissible[out["indices"]].any())
         sizes.append(len(out["indices"]))

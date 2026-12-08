@@ -35,6 +35,15 @@ def charge(spent: float, key: str = "calibration_seconds") -> None:
         _accounts[-1][key] += spent
 
 
+def patient_ids(dataset) -> list:
+    """The patient of every row of a sample dataset, without reading the samples."""
+    ids = [None] * len(dataset)
+    for patient, rows in dataset.patient_to_index.items():
+        for row in rows:
+            ids[row] = str(patient)
+    return ids
+
+
 def once(path: Path | None, compute):
     """``compute()``, saved at ``path`` and reused.
 

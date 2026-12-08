@@ -10,7 +10,9 @@ import numpy as np
 
 from pyhealth.benchmarks import Evaluation
 from pyhealth.benchmarks.cpbench import CPBench
-from pyhealth.benchmarks.cpbench.adapters import covariate_label
+from pyhealth.benchmarks.cpbench.adapters import covariate_label, generation
+from pyhealth.benchmarks.cpbench.shared import subgroups
+from pyhealth.datasets.sample_dataset import InMemorySampleDataset
 from pyhealth.benchmarks.cpbench.protocol.timing import method_timing
 from pyhealth.benchmarks.cpbench.shared.reuse import account, charge, once
 from pyhealth.calib.predictioninterval import NormalizedResidualRegressor
@@ -91,6 +93,71 @@ class TestKernelMeanMatching(unittest.TestCase):
                 params["method"] = {**params["method"], "options": {"weights": "kmm", "weight_params": settings}}
                 run_timed(CovariateLabel, Evaluation(params), Path(folder))
         self.assertEqual(calls, [{}, {"B": 5.0}])
+
+
+class TestGeneration(unittest.TestCase):
+    def items(self):
+        from tests.core.test_cpbench_generation import evaluation as generation_run
+
+        out = []
+        for alpha, redraw in ((0.4, 0), (0.6, 0), (0.4, 1)):
+            item = generation_run(alpha=alpha, redraw=redraw, epochs=2, options={
+                "sampling": {"num_samples": 6, "max_new_tokens": 6}, "judge": {"threshold": 0.5}})
+            params = dict(item.params)
+            params["protocol"] = {**params["protocol"], "subgroups": ["group"]}
+            out.append(Evaluation(params))
+        return out
+
+    def test_later_runs_neither_judge_nor_reread_and_agree_with_fresh_ones(self):
+        judged, reads = [], []
+        original, getitem = generation.make_record, InMemorySampleDataset.__getitem__
+
+        def count(*args, **kwargs):
+            judged.append(1)
+            return original(*args, **kwargs)
+
+        def read(dataset, index):
+            reads.append(1)
+            return getitem(dataset, index)
+
+        loader = generation.get_dataloader
+
+        def load(*args, **kwargs):
+            reads.append("loader")
+            return loader(*args, **kwargs)
+
+        with tempfile.TemporaryDirectory() as folder, patch.object(generation, "make_record", count), \
+                patch.object(InMemorySampleDataset, "__getitem__", read), \
+                patch.object(generation, "get_dataloader", load):
+            first, second, third = self.items()
+            a = CPBench().evaluate([first], cache_dir=Path(folder))[first]
+            self.assertEqual(a.status, "success", a.metadata)
+            self.assertEqual(len(judged), 64)  # the held-out pool of re-draw 0
+            reads.clear()
+            b = CPBench().evaluate([second], cache_dir=Path(folder))[second]
+            self.assertEqual((len(judged), len(reads)), (64, 0))
+            c = CPBench().evaluate([third], cache_dir=Path(folder))[third]
+            self.assertEqual(len(judged), 64)  # another split of the same pool
+        for item, cached in zip(self.items(), (a, b, c)):
+            with tempfile.TemporaryDirectory() as folder:
+                generation._JUDGED.clear()
+                subgroups._FIELDS.clear()
+                alone = CPBench().evaluate([item], cache_dir=Path(folder))[item]
+            self.assertEqual(sorted(alone.metrics), sorted(cached.metrics))
+            for name, value in alone.metrics.items():
+                np.testing.assert_allclose(cached.metrics[name], value, err_msg=name, equal_nan=True)
+
+    def test_records_of_other_samples_are_not_reused(self):
+        sample = {"candidates": [["a"], ["b"]], "log_probs": [-1.0, -2.0], "lengths": [2, 2], "reference": ["a"]}
+        other = {**sample, "log_probs": [-3.0, -4.0], "reference": ["b"]}
+        judge = {"threshold": 0.5, "code_chars": 3}
+        first = generation._judged([sample], ["p"], judge, "file")[0]
+        second = generation._judged([other], ["p"], judge, "file")[0]
+        self.assertEqual((first.admissible.tolist(), second.admissible.tolist()), ([True, False], [False, True]))
+        again = generation._judged([other], ["p"], judge, "file")[0]
+        self.assertIs(again, second)
+        stricter = generation._judged([other], ["p"], {"threshold": 1.0, "code_chars": 0}, "file")[0]
+        self.assertIsNot(stricter, second)
 
 
 class TestSharedHelper(unittest.TestCase):
