@@ -1,8 +1,11 @@
 """Covariate-shift correction using native density estimation or supplied weights."""
 
+import hashlib
 from copy import deepcopy
 from dataclasses import replace
 from pathlib import Path
+
+import numpy as np
 
 import torch
 
@@ -21,6 +24,7 @@ from pyhealth.benchmarks.cpbench.shared.evaluation_preparation import (
     require_protocol,
 )
 from pyhealth.benchmarks.cpbench.shared.model_outputs import save_predictions
+from pyhealth.benchmarks.cpbench.shared.reuse import charge, once
 from pyhealth.calib.predictionset.covariate import kmm_weights
 
 
@@ -151,10 +155,11 @@ def run(evaluation: Evaluation, cache_dir: Path | None) -> Result:
 
     rows = None
     if weights == "kmm":
-        calibration["cal_weights"] = kmm_weights(
+        calibration["cal_weights"] = _matched_weights(
             _extract_embeddings(model, splits["calibration"], batch_size),
             _extract_embeddings(model, splits["test"], batch_size),
-            **(options.get("weight_params") or {}),
+            options.get("weight_params") or {},
+            cache_dir,
         )
 
     elif calibration.get("cal_weights") is None:
@@ -199,6 +204,24 @@ def run(evaluation: Evaluation, cache_dir: Path | None) -> Result:
         result = replace(result, artifact=path)
 
     return result
+
+
+def _matched_weights(calibration, test, settings, cache_dir):
+    """KMM weights, computed once for the runs that share these embeddings.
+
+    They do not depend on the level and take minutes for large samples.
+    """
+    path = None
+    if cache_dir is not None:
+        digest = hashlib.sha256(repr(sorted(settings.items())).encode())
+        for array in (calibration, test):
+            array = np.ascontiguousarray(array)
+            digest.update(f"{array.shape}{array.dtype}".encode())
+            digest.update(array.tobytes())
+        path = Path(cache_dir) / "cpbench" / "weights" / f"kmm-{digest.hexdigest()[:40]}.pkl"
+    weights, spent, _ = once(path, lambda: kmm_weights(calibration, test, **settings))
+    charge(spent)
+    return weights
 
 
 class _RowEmbeddings:
