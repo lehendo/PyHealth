@@ -1,14 +1,14 @@
-# HealthCP-Bench suite. DRAFT: model choices and training lengths are placeholders
-# that have not been tuned or validated at full scale.
+# HealthCP-Bench suite. DRAFT: model sizes and training limits have not been
+# validated at full scale.
 name: healthcp_signal_classification
 description: "ECG and EEG classification"
 seeds: [42, 43, 44, 45, 46]
 alphas: [0.01, 0.05, 0.1, 0.2]
 split: {class: pyhealth.datasets.PatientSplit, ratios: [0.6, 0.1, 0.3]}  # train, tune, held out
-redraws: {count: 20, calibration_fraction: 0.5}
+redraws: {count: 10, calibration_fraction: 0.5}
 batch_size: 64
 device: cuda
-metrics: [accuracy, ECE, miscoverage_overall_ps, miscoverage_ps, set_size, empty_rate, singleton_rate, singleton_accuracy, worst_class_coverage, class_coverage_gap, size_stratified_coverage_violation, worst_slab_coverage]
+metrics: [accuracy, roc_auc_weighted_ovr, ECE, miscoverage_overall_ps, miscoverage_ps, set_size, empty_rate, singleton_rate, singleton_accuracy, worst_class_coverage, class_coverage_gap, size_stratified_coverage_violation, worst_slab_coverage]
 methods:
   - {name: naive_threshold, class: pyhealth.calib.predictionset.BaseConformal, params: {score_type: threshold}}
   - {name: naive_aps, class: pyhealth.calib.predictionset.BaseConformal, params: {score_type: aps}}
@@ -19,41 +19,50 @@ methods:
   - {name: label, class: pyhealth.calib.predictionset.LABEL}
   - {name: label_per_class, class: pyhealth.calib.predictionset.LABEL, options: {per_class_alpha: true}}
   - {name: rc3p, class: pyhealth.calib.predictionset.RC3P}
-  - {name: neighborhood, class: pyhealth.calib.predictionset.NeighborhoodLabel}
-  - {name: cluster, class: pyhealth.calib.predictionset.ClusterLabel}
+  - {name: neighborhood, class: pyhealth.calib.predictionset.NeighborhoodLabel, tune: {lambda_L: [10.0, 100.0, 1000.0]}}
+  - {name: cluster, class: pyhealth.calib.predictionset.ClusterLabel, tune: {n_clusters: [3, 5, 10]}}
   - {name: covariate_kde, class: pyhealth.calib.predictionset.CovariateLabel}
   - {name: covariate_kmm, class: pyhealth.calib.predictionset.CovariateLabel, options: {weights: kmm}}
   - {name: label_shift_bbse, class: pyhealth.calib.predictionset.LabelShift, options: {target_label_dist: bbse}}
   - {name: label_shift_oracle, class: pyhealth.calib.predictionset.LabelShift, options: {target_label_dist: oracle}}
-  - {name: aci, class: pyhealth.calib.predictionset.AdaptiveConformalInference}
+  - {name: aci, class: pyhealth.calib.predictionset.AdaptiveConformalInference, tune: {gamma: [0.001, 0.005, 0.05]}}
   - {name: scrib_001, class: pyhealth.calib.predictionset.SCRIB, params: {risk: 0.01}}
   - {name: scrib_005, class: pyhealth.calib.predictionset.SCRIB, params: {risk: 0.05}}
   - {name: scrib_01, class: pyhealth.calib.predictionset.SCRIB, params: {risk: 0.1}}
   - {name: scrib_02, class: pyhealth.calib.predictionset.SCRIB, params: {risk: 0.2}}
+  - {name: group_conditional_sex, class: pyhealth.calib.predictionset.GroupConditionalConformal, params: {group_key: sex}}
+  - {name: group_conditional_age_band, class: pyhealth.calib.predictionset.GroupConditionalConformal, params: {group_key: age_band}}
+  - {name: group_conditional_race_ethnicity, class: pyhealth.calib.predictionset.GroupConditionalConformal, params: {group_key: race_ethnicity}}
 datasets:
   - name: ptbxl
     task:
       class: pyhealth.tasks.PTBXLHeartbeatMI
       params: {scp_statements_path: "@dataset.scp_statements_path", max_beats_per_record: 4}
+      attributes:
+        sex: records.sex
+        age_band: {from: records.age, bins: [45, 65, 80]}
+    subgroups: [sex, age_band]
+    methods: [naive_threshold, naive_aps, naive_margin, naive_topk, naive_raps, naive_saps, label, label_per_class, rc3p, neighborhood, cluster, covariate_kde, covariate_kmm, label_shift_bbse, label_shift_oracle, aci, scrib_001, scrib_005, scrib_01, scrib_02, group_conditional_sex, group_conditional_age_band]
     models:
       - name: contrawr
         class: pyhealth.models.ContraWR
         params: {n_fft: 64}
-        training: {epochs: 10}
+        training: {epochs: 50, monitor: loss, monitor_criterion: min, patience: 5}
       - name: sparcnet
         class: pyhealth.models.SparcNet
         params: {}
-        training: {epochs: 10}
+        training: {epochs: 50, monitor: loss, monitor_criterion: min, patience: 5}
   - name: tuev
     task:
       class: pyhealth.tasks.EEGEventsTUEV
       params: {resample_rate: 200, normalization: div_by_100, compute_stft: false}
+    methods: [naive_threshold, naive_aps, naive_margin, naive_topk, naive_raps, naive_saps, label, label_per_class, rc3p, neighborhood, cluster, covariate_kde, covariate_kmm, label_shift_bbse, label_shift_oracle, aci, scrib_001, scrib_005, scrib_01, scrib_02]
     models:
       - name: biot
         class: pyhealth.models.BIOT
         params: {n_channels: 16}
-        training: {epochs: 10}
+        training: {epochs: 50, monitor: loss, monitor_criterion: min, patience: 5}
       - name: sparcnet
         class: pyhealth.models.SparcNet
         params: {}
-        training: {epochs: 10}
+        training: {epochs: 50, monitor: loss, monitor_criterion: min, patience: 5}

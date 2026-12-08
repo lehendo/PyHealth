@@ -65,6 +65,7 @@ class DatasetEntry:
     profile: str = "full"
     methods: Optional[Tuple[str, ...]] = None
     attributes: Mapping[str, str] = field(default_factory=dict)
+    subgroups: Tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -156,7 +157,12 @@ def _method(raw: Mapping) -> MethodSpec:
 
 def _dataset(raw: Mapping) -> DatasetEntry:
     where = f"dataset {raw.get('name')!r}"
-    _only(raw, {"name", "profile", "task", "models", "methods"}, {"name", "task", "models"}, where)
+    allowed = {"name", "profile", "task", "models", "methods", "subgroups"}
+    _only(raw, allowed, {"name", "task", "models"}, where)
+    subgroups = raw.get("subgroups") or []
+    if not isinstance(subgroups, list) or not all(isinstance(s, str) and s for s in subgroups):
+        raise ValueError(f"{where}: subgroups must list sample field names")
+    _unique(subgroups, f"{where} subgroups")
     profile = raw.get("profile", "full")
     if profile not in PROFILES:
         raise ValueError(f"{where}: profile must be one of {PROFILES}, got {profile!r}")
@@ -177,6 +183,7 @@ def _dataset(raw: Mapping) -> DatasetEntry:
         profile=profile,
         methods=None if methods is None else tuple(str(m) for m in methods),
         attributes=dict(attributes),
+        subgroups=tuple(subgroups),
     )
 
 

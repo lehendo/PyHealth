@@ -1,29 +1,35 @@
-# HealthCP-Bench suite. DRAFT: model choices and training lengths are placeholders
-# that have not been tuned or validated at full scale.
+# HealthCP-Bench suite. DRAFT: model sizes and training limits have not been
+# validated at full scale.
 name: healthcp_regression
 description: "Length of stay in days"
 seeds: [42, 43, 44, 45, 46]
 alphas: [0.01, 0.05, 0.1, 0.2]
 split: {class: pyhealth.datasets.PatientSplit, ratios: [0.6, 0.1, 0.3]}  # train, tune, held out
-redraws: {count: 20, calibration_fraction: 0.5}
+redraws: {count: 10, calibration_fraction: 0.5}
 batch_size: 64
 device: cuda
 metrics: [miscoverage_overall_ps, interval_width, median_interval_width, mae]
 methods:
   - {name: split, class: pyhealth.calib.predictioninterval.SplitConformalRegressor}
-  - {name: normalized, class: pyhealth.calib.predictioninterval.NormalizedResidualRegressor}
+  - {name: normalized, class: pyhealth.calib.predictioninterval.NormalizedResidualRegressor, params: {n_jobs: 4}, tune: {floor: [0.01, 0.1, 1.0]}}
   - {name: cqr, class: pyhealth.calib.predictioninterval.ConformalizedQuantileRegressor}
-  - {name: aci, class: pyhealth.calib.predictionset.AdaptiveConformalInference}
+  - {name: aci, class: pyhealth.calib.predictionset.AdaptiveConformalInference, tune: {gamma: [0.001, 0.005, 0.05]}}
+  - {name: enbpi, class: pyhealth.calib.predictioninterval.EnbPI, options: {ensemble: {n_models: 30}}}
 datasets:
   - name: mimic4
     task:
       class: pyhealth.tasks.LengthOfStayRegressionMIMIC4
+      attributes:
+        sex: patients.gender
+        age_band: {from: patients.anchor_age, bins: [45, 65, 80]}
+        race_ethnicity: {from: admissions.race, categories: race_ethnicity}
+    subgroups: [sex, age_band, race_ethnicity]
     models:
       - name: rnn
         class: pyhealth.models.RNN
         params: {embedding_dim: 128, hidden_dim: 128}
-        training: {epochs: 10}
+        training: {epochs: 50, monitor: loss, monitor_criterion: min, patience: 5}
       - name: transformer
         class: pyhealth.models.Transformer
         params: {embedding_dim: 128}
-        training: {epochs: 10}
+        training: {epochs: 50, monitor: loss, monitor_criterion: min, patience: 5}

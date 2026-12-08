@@ -45,6 +45,29 @@ from pyhealth.models import BaseModel
 __all__ = ["CovariateLabel", "fit_kde"]
 
 
+# largest kernel table held at once (floats); the densities do not depend on it
+_KERNEL_ENTRIES = 2**25
+
+
+def _mean_kernel(kernel, data, reference) -> np.ndarray:
+    """Mean kernel value of each query point over the reference points.
+
+    The full table has one entry per (query, reference) pair, 90 GB for 150,000 of
+    each, so it is built a block of query points at a time.
+    """
+    if not isinstance(data, torch.Tensor):
+        data = torch.from_numpy(np.array(data)).float()
+    if data.ndim == 1:
+        data = data.unsqueeze(0)
+    step = max(1, _KERNEL_ENTRIES // len(reference))
+    with torch.no_grad():
+        blocks = [
+            kernel(data[start : start + step], reference).mean(dim=1)
+            for start in range(0, max(len(data), 1), step)
+        ]
+    return torch.cat(blocks).numpy()
+
+
 def fit_kde(
     cal_embeddings: np.ndarray,
     test_embeddings: np.ndarray,
@@ -129,31 +152,11 @@ def fit_kde(
     # Create callable functions that compute density
     def kde_cal(data):
         """Compute density using calibration KDE."""
-        if not isinstance(data, torch.Tensor):
-            data = torch.from_numpy(np.array(data)).float()
-        if data.ndim == 1:
-            data = data.unsqueeze(0)
-
-        # Compute kernel values and average (density estimate)
-        with torch.no_grad():
-            K = kern_cal(data, cal_emb_torch)  # (n_query, n_cal)
-            density = K.mean(dim=1)  # Average over calibration points
-
-        return density.numpy()
+        return _mean_kernel(kern_cal, data, cal_emb_torch)
 
     def kde_test(data):
         """Compute density using test KDE."""
-        if not isinstance(data, torch.Tensor):
-            data = torch.from_numpy(np.array(data)).float()
-        if data.ndim == 1:
-            data = data.unsqueeze(0)
-
-        # Compute kernel values and average (density estimate)
-        with torch.no_grad():
-            K = kern_test(data, test_emb_torch)  # (n_query, n_test)
-            density = K.mean(dim=1)  # Average over test points
-
-        return density.numpy()
+        return _mean_kernel(kern_test, data, test_emb_torch)
 
     return kde_cal, kde_test
 

@@ -1,0 +1,40 @@
+# HealthCP-Bench suite. DRAFT: model sizes and training limits have not been
+# validated at full scale.
+name: healthcp_shift_eicu_west
+description: "eICU: hold out the hospitals of the West"
+seeds: [42, 43, 44, 45, 46]
+alphas: [0.01, 0.05, 0.1, 0.2]
+split:
+  class: pyhealth.benchmarks.cpbench.scenarios.ShiftSplit
+  params: {dataset: eicu, axis: region, test_groups: ["West"], ratios: [0.65, 0.1, 0.25]}
+redraws: {count: 10, calibration_fraction: 0.5, calibrate_on: [source, pool]}
+batch_size: 64
+device: cuda
+metrics: [accuracy, roc_auc_weighted_ovr, miscoverage_overall_ps, miscoverage_ps, set_size, worst_class_coverage, worst_slab_coverage]
+methods:
+  - {name: naive_aps, class: pyhealth.calib.predictionset.BaseConformal, params: {score_type: aps}}
+  - {name: label, class: pyhealth.calib.predictionset.LABEL}
+  - {name: label_per_class, class: pyhealth.calib.predictionset.LABEL, options: {per_class_alpha: true}}
+  - {name: covariate_kde, class: pyhealth.calib.predictionset.CovariateLabel}
+  - {name: covariate_kmm, class: pyhealth.calib.predictionset.CovariateLabel, options: {weights: kmm}}
+  - {name: label_shift_bbse, class: pyhealth.calib.predictionset.LabelShift, options: {target_label_dist: bbse}}
+  - {name: label_shift_oracle, class: pyhealth.calib.predictionset.LabelShift, options: {target_label_dist: oracle}}
+  - {name: aci, class: pyhealth.calib.predictionset.AdaptiveConformalInference, tune: {gamma: [0.001, 0.005, 0.05]}}
+datasets:
+  - name: eicu
+    task:
+      class: pyhealth.tasks.InHospitalMortality24hEICU
+      attributes:
+        sex: patient.gender
+        age_band: {from: patient.age, bins: [45, 65, 80]}
+        race_ethnicity: {from: patient.ethnicity, categories: race_ethnicity}
+    subgroups: [sex, age_band, race_ethnicity]
+    models:
+      - name: rnn
+        class: pyhealth.models.RNN
+        params: {embedding_dim: 128, hidden_dim: 128}
+        training: {epochs: 50, monitor: loss, monitor_criterion: min, patience: 5}
+      - name: transformer
+        class: pyhealth.models.Transformer
+        params: {embedding_dim: 128}
+        training: {epochs: 50, monitor: loss, monitor_criterion: min, patience: 5}

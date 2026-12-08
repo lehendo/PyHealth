@@ -81,6 +81,78 @@ def run(item, cache_dir=None):
     return CPBench().evaluate([item], cache_dir=cache_dir)[item]
 
 
+class TestOneFitPerModel(unittest.TestCase):
+    def counted(self, method, items, cache):
+        calls = []
+        original = method._fit
+
+        def record(predictor, *args):
+            calls.append((predictor.alpha, predictor.random_state))
+            return original(predictor, *args)
+
+        with patch.object(method, "_fit", record):
+            results = [run(item, cache) for item in items]
+        self.assertEqual({r.status for r in results}, {"success"}, [r.metadata for r in results])
+        return calls, results
+
+    def items(self, method):
+        out = []
+        for alpha in (0.2, 0.3):
+            for draw in (0, 1):
+                item = evaluation(method, alpha=alpha, redraw=draw, ratios=(0.5, 0.5))
+                params = dict(item.params)
+                params["method"] = {**params["method"], "params": {"alpha": alpha, "random_state": 10 + draw}}
+                out.append(Evaluation(params))
+        return out
+
+    def test_the_forest_is_fitted_once_for_all_levels_and_redraws(self):
+        with tempfile.TemporaryDirectory() as directory:
+            calls, cached = self.counted(
+                NormalizedResidualRegressor, self.items(NormalizedResidualRegressor), Path(directory)
+            )
+            self.assertEqual(calls, [(0.2, 1)])  # seeded with the training seed
+            self.assertEqual(len(list(Path(directory).glob("cpbench/helpers/*/*.pkl"))), 1)  # one helper
+        fresh = [run(item) for item in self.items(NormalizedResidualRegressor)]
+        calls, uncached = self.counted(
+            NormalizedResidualRegressor, self.items(NormalizedResidualRegressor), None
+        )
+        self.assertEqual([seed for _, seed in calls], [1, 1, 1, 1])
+        for a, b, c in zip(cached, uncached, fresh):
+            for name in METRICS:
+                self.assertAlmostEqual(a.metrics[name], b.metrics[name], places=4)
+                self.assertAlmostEqual(b.metrics[name], c.metrics[name], places=4)
+        self.assertNotEqual(cached[0].metrics["interval_width"], cached[2].metrics["interval_width"])
+
+    def test_quantile_regressors_are_fitted_once_per_level(self):
+        with tempfile.TemporaryDirectory() as directory:
+            calls, _ = self.counted(
+                ConformalizedQuantileRegressor, self.items(ConformalizedQuantileRegressor), Path(directory)
+            )
+        self.assertEqual(calls, [(0.2, 1), (0.3, 1)])
+
+    def test_a_retrained_model_gets_a_new_helper(self):
+        import shutil
+
+        with tempfile.TemporaryDirectory() as directory:
+            item = self.items(NormalizedResidualRegressor)[0]
+            self.counted(NormalizedResidualRegressor, [item], Path(directory))
+            (checkpoint,) = [p for p in Path(directory).glob("cpbench/checkpoints/*") if p.is_dir()]
+            weights = bytearray((checkpoint / "model.ckpt").read_bytes())
+            shutil.rmtree(checkpoint)
+            params = dict(item.params)
+            params["model"] = {**params["model"], "training": {"epochs": 3}}
+            calls, _ = self.counted(NormalizedResidualRegressor, [Evaluation(params)], Path(directory))
+            self.assertEqual(len(calls), 1)
+            # same recipe, different weights on disk
+            (other,) = [p for p in Path(directory).glob("cpbench/checkpoints/*") if p.is_dir()]
+            (other / "model.ckpt").write_bytes((other / "model.ckpt").read_bytes() + b" ")
+            helpers = len(list(Path(directory).glob("cpbench/helpers/*/*.pkl")))
+            del weights
+            calls, _ = self.counted(NormalizedResidualRegressor, [Evaluation(params)], Path(directory))
+            self.assertEqual(len(calls), 1)
+            self.assertEqual(len(list(Path(directory).glob("cpbench/helpers/*/*.pkl"))), helpers + 1)
+
+
 class TestIntervalMetrics(unittest.TestCase):
     TRUTH = [7.0, 2.0, 10.0, 4.0]  # the first lies above its interval, the second below
     POINT = [1.0, 5.0, 4.0, 4.0]  # errors of both signs

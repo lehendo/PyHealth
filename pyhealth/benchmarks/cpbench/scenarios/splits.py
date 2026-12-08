@@ -57,6 +57,12 @@ def _read_groups(path: str, patient_column: str, column: str) -> Dict[str, str]:
     return frame.drop_duplicates(subset=[patient_column]).set_index(patient_column)[column].to_dict()
 
 
+@lru_cache(maxsize=16)
+def _read_lookup(path: str, key: str, column: str) -> Dict[str, str]:
+    frame = pd.read_csv(path, usecols=[key, column], dtype=str).dropna()
+    return frame.set_index(key)[column].to_dict()
+
+
 def patient_groups(
     dataset: str,
     axis: str,
@@ -74,7 +80,8 @@ def patient_groups(
 
     Returns:
         Mapping from patient id (a string) to group label (a string). A patient that
-        appears in several groups gets the first.
+        appears in several groups gets the first. On an axis with a ``lookup``,
+        a value the second table lacks or leaves blank is the group ``"unknown"``.
 
     Raises:
         ValueError: If the dataset does not declare the axis or its source.
@@ -88,8 +95,16 @@ def patient_groups(
     source = spec.axis_sources.get(axis)
     if source is None:
         raise ValueError(f"dataset {dataset!r} declares axis {axis!r} without a source to read")
-    path = _table_path(resolve_root(spec, roots), source["file"])
-    return dict(_read_groups(str(path), source["patient_id"], source["column"]))
+    root = resolve_root(spec, roots)
+    path = _table_path(root, source["file"])
+    groups = dict(_read_groups(str(path), source["patient_id"], source["column"]))
+    lookup = source.get("lookup")
+    if lookup:
+        table = _read_lookup(
+            str(_table_path(root, lookup["file"])), source["column"], lookup["column"]
+        )
+        groups = {patient: table.get(value, "unknown") for patient, value in groups.items()}
+    return groups
 
 
 def available_groups(dataset: str, axis: str, **kwargs) -> Dict[str, int]:
@@ -100,18 +115,56 @@ def available_groups(dataset: str, axis: str, **kwargs) -> Dict[str, int]:
     return dict(sorted(counts.items()))
 
 
+def _hold_out(patient_to_index, groups, test_groups, ratios, seed) -> List[np.ndarray]:
+    """Test: the patients of ``test_groups``; the rest split at random by ``ratios``."""
+    held_out = set(test_groups)
+    source: List[str] = []
+    target: List[str] = []
+    for patient in patient_to_index:
+        group = groups.get(str(patient))
+        if group is None:
+            continue
+        (target if group in held_out else source).append(patient)
+    if not source or not target:
+        raise ValueError(
+            f"the shift scenario leaves {len(source)} source and {len(target)} target patients; "
+            "both parts need patients"
+        )
+    source.sort(key=str)
+    order = np.random.default_rng(seed).permutation(len(source))
+    parts = len(ratios)
+    if len(source) < parts:
+        raise ValueError(f"{len(source)} source patients cannot fill {parts} parts")
+    cuts = [0]
+    for index, share in enumerate(np.cumsum(ratios)[:-1]):
+        low, high = cuts[-1] + 1, len(source) - (parts - 1 - index)
+        cuts.append(min(max(int(round(float(share) * len(source))), low), high))
+    cuts.append(len(source))
+    shares = [[source[i] for i in order[a:b]] for a, b in zip(cuts, cuts[1:])]
+
+    def indices(patients: Sequence[str]) -> np.ndarray:
+        collected: List[int] = []
+        for patient in patients:
+            collected.extend(patient_to_index[patient])
+        return np.array(sorted(collected), dtype=np.int64)
+
+    return [indices(share) for share in shares] + [indices(target)]
+
+
 @dataclass(frozen=True)
 class ShiftSplit(Split):
     """Hold out whole groups as the test part; split the rest at random.
 
-    Parts are returned in the order ``set_task`` expects: training, calibration, test.
+    Parts are returned in the order ``set_task`` expects: training, calibration, test,
+    or with three ratios training, validation (for tuning), calibration, test.
     Patients with no group along the axis are left out of every part.
 
     Attributes:
         dataset: Registered dataset name.
         axis: A shift axis the dataset declares.
         test_groups: Group labels (strings) that form the test part.
-        ratios: Training and calibration shares of the remaining (source) patients.
+        ratios: Training and calibration shares of the remaining (source) patients, or
+            training, validation and calibration shares.
         seed: Seed of the random training/calibration assignment.
 
     Examples:
@@ -123,7 +176,7 @@ class ShiftSplit(Split):
     dataset: str
     axis: str
     test_groups: Tuple[str, ...]
-    ratios: Tuple[float, float] = (0.75, 0.25)
+    ratios: Tuple[float, ...] = (0.75, 0.25)
     seed: int = 0
 
     def __post_init__(self) -> None:
@@ -132,8 +185,10 @@ class ShiftSplit(Split):
             raise ValueError("test_groups must be a nonempty list of distinct groups")
         object.__setattr__(self, "test_groups", groups)
         ratios = tuple(float(r) for r in self.ratios)
-        if len(ratios) != 2 or any(r <= 0 for r in ratios) or abs(sum(ratios) - 1) > 1e-9:
-            raise ValueError(f"ratios must be two positive values summing to 1, got {ratios}")
+        if len(ratios) not in (2, 3) or any(r <= 0 for r in ratios) or abs(sum(ratios) - 1) > 1e-9:
+            raise ValueError(
+                f"ratios must be two or three positive values summing to 1, got {ratios}"
+            )
         object.__setattr__(self, "ratios", ratios)
         if isinstance(self.seed, bool) or not isinstance(self.seed, int):
             raise ValueError(f"seed must be an integer, got {self.seed!r}")
@@ -149,32 +204,7 @@ class ShiftSplit(Split):
                 f"{sorted(unknown)} are not groups of {self.dataset}.{self.axis}; "
                 f"available: {sorted(set(groups.values()))}"
             )
-        held_out = set(self.test_groups)
-        source: List[str] = []
-        target: List[str] = []
-        for patient in patient_to_index:
-            group = groups.get(str(patient))
-            if group is None:
-                continue
-            (target if group in held_out else source).append(patient)
-        if not source or not target:
-            raise ValueError(
-                f"the shift scenario leaves {len(source)} source and {len(target)} target patients; "
-                "both parts need patients"
-            )
-        source.sort(key=str)
-        order = np.random.default_rng(self.seed).permutation(len(source))
-        cut = min(max(int(round(self.ratios[0] * len(source))), 1), len(source) - 1)
-        train = [source[i] for i in order[:cut]]
-        calibration = [source[i] for i in order[cut:]]
-
-        def indices(patients: Sequence[str]) -> np.ndarray:
-            collected: List[int] = []
-            for patient in patients:
-                collected.extend(patient_to_index[patient])
-            return np.array(sorted(collected), dtype=np.int64)
-
-        return [indices(train), indices(calibration), indices(target)]
+        return _hold_out(patient_to_index, groups, self.test_groups, self.ratios, self.seed)
 
     def to_dict(self) -> dict:
         digest = hashlib.sha256(
@@ -188,4 +218,49 @@ class ShiftSplit(Split):
             "ratios": list(self.ratios),
             "seed": self.seed,
             "groups_sha256": digest,
+        }
+
+
+@dataclass(frozen=True)
+class SiteSplit(Split):
+    """Hold out whole sites of a :class:`~pyhealth.datasets.PooledDataset`.
+
+    The site of a patient is the part of its id before ``":"``. Parts are returned as
+    :class:`ShiftSplit` returns them: training, calibration, test, or with three
+    ratios training, validation, calibration, test.
+
+    Attributes:
+        test_sites: Sites that form the test part.
+        ratios: Shares of the remaining patients.
+        seed: Seed of their random assignment.
+
+    Examples:
+        >>> SiteSplit(["eicu"], seed=1).to_dict()["kind"]
+        'site'
+    """
+
+    test_sites: Tuple[str, ...]
+    ratios: Tuple[float, ...] = (0.75, 0.25)
+    seed: int = 0
+
+    def __post_init__(self) -> None:
+        checked = ShiftSplit("pooled", "site", self.test_sites, self.ratios, self.seed)
+        object.__setattr__(self, "test_sites", checked.test_groups)
+        object.__setattr__(self, "ratios", checked.ratios)
+
+    def split_indices(self, patient_to_index: Mapping[str, Sequence[int]]) -> List[np.ndarray]:
+        groups = {str(p): str(p).split(":", 1)[0] for p in patient_to_index}
+        unknown = set(self.test_sites) - set(groups.values())
+        if unknown:
+            raise ValueError(
+                f"{sorted(unknown)} are not sites of the data; found {sorted(set(groups.values()))}"
+            )
+        return _hold_out(patient_to_index, groups, self.test_sites, self.ratios, self.seed)
+
+    def to_dict(self) -> dict:
+        return {
+            "kind": "site",
+            "test_sites": list(self.test_sites),
+            "ratios": list(self.ratios),
+            "seed": self.seed,
         }

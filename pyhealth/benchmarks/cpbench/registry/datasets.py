@@ -42,6 +42,9 @@ ROOT_ENV_PREFIX = "CPBENCH_ROOT_"
 CACHE_ENV = "CPBENCH_CACHE_DIR"
 
 _SPEC_REQUIRED = {"dataset_class", "modality", "root_marker"}
+# a pooled entry has no root of its own: each member is found as its own entry
+_POOLED_REQUIRED = {"dataset_class", "modality", "pooled"}
+_POOLED_OPTIONAL = {"num_workers", "description"}
 _SPEC_OPTIONAL = {
     "root_kwarg",
     "tables_kwarg",
@@ -82,7 +85,9 @@ class DatasetSpec:
             ``table.column`` it is derived from.
         axis_sources: For each shift axis, where to read each patient's group:
             the ``file`` under the root (``.gz`` optional), its ``patient_id``
-            column and the ``column`` holding the group.
+            column and the ``column`` holding the group. With ``lookup``
+            (``file`` and ``column``), that value is looked up in a second table
+            keyed by the same column name, as an eICU hospital id gives its region.
         num_workers: Default worker count for dataset construction.
         description: Free-text note.
     """
@@ -99,6 +104,7 @@ class DatasetSpec:
     axis_sources: Mapping[str, Mapping[str, str]] = field(default_factory=dict)
     num_workers: int = 4
     description: str = ""
+    pooled: Mapping[str, Mapping[str, Any]] = field(default_factory=dict)
 
 
 class _UniqueKeyLoader(yaml.SafeLoader):
@@ -130,6 +136,8 @@ def default_config_path() -> Path:
 def _build_spec(name: str, raw: Mapping[str, Any]) -> DatasetSpec:
     if not isinstance(raw, Mapping):
         raise ValueError(f"dataset {name!r}: expected a mapping, got {type(raw).__name__}")
+    if "pooled" in raw:
+        return _build_pooled_spec(name, raw)
     missing = _SPEC_REQUIRED - set(raw)
     if missing:
         raise ValueError(f"dataset {name!r}: missing required keys {sorted(missing)}")
@@ -146,9 +154,18 @@ def _build_spec(name: str, raw: Mapping[str, Any]) -> DatasetSpec:
     for axis, source in sources.items():
         if axis not in shift_axes:
             raise ValueError(f"dataset {name!r}: axis_sources names {axis!r}, which is not a shift axis")
-        if not isinstance(source, Mapping) or set(source) != {"file", "patient_id", "column"}:
+        required = {"file", "patient_id", "column"}
+        if not isinstance(source, Mapping) or not required <= set(source) <= required | {"lookup"}:
             raise ValueError(
-                f"dataset {name!r}: axis_sources[{axis!r}] needs exactly file, patient_id and column"
+                f"dataset {name!r}: axis_sources[{axis!r}] needs file, patient_id and column, "
+                "and optionally lookup"
+            )
+        lookup = source.get("lookup")
+        if "lookup" in source and (
+            not isinstance(lookup, Mapping) or set(lookup) != {"file", "column"}
+        ):
+            raise ValueError(
+                f"dataset {name!r}: axis_sources[{axis!r}].lookup needs exactly file and column"
             )
     return DatasetSpec(
         name=name,
@@ -161,6 +178,35 @@ def _build_spec(name: str, raw: Mapping[str, Any]) -> DatasetSpec:
         init_kwargs=dict(raw.get("init_kwargs") or {}),
         shift_axes=shift_axes,
         axis_sources={axis: dict(src) for axis, src in sources.items()},
+        num_workers=int(raw.get("num_workers", 4)),
+        description=str(raw.get("description", "")),
+    )
+
+
+def _build_pooled_spec(name: str, raw: Mapping[str, Any]) -> DatasetSpec:
+    missing = _POOLED_REQUIRED - set(raw)
+    unknown = set(raw) - _POOLED_REQUIRED - _POOLED_OPTIONAL
+    if missing or unknown:
+        raise ValueError(
+            f"dataset {name!r}: pooled entries need {sorted(_POOLED_REQUIRED)} and may give "
+            f"{sorted(_POOLED_OPTIONAL)}"
+        )
+    members = raw["pooled"]
+    valid = isinstance(members, Mapping) and len(members) >= 2 and all(
+        isinstance(m, Mapping) and set(m) == {"dataset", "tables"} for m in members.values()
+    )
+    if not valid:
+        raise ValueError(
+            f"dataset {name!r}: 'pooled' maps two or more registered datasets to "
+            "their dataset class and tables"
+        )
+    return DatasetSpec(
+        name=name,
+        dataset_class=str(raw["dataset_class"]),
+        modality=str(raw["modality"]),
+        root_marker="",
+        pooled={site: {"dataset": str(m["dataset"]), "tables": tuple(m["tables"])}
+                for site, m in members.items()},
         num_workers=int(raw.get("num_workers", 4)),
         description=str(raw.get("description", "")),
     )
@@ -307,7 +353,12 @@ def check_roots(
     report: Dict[str, Tuple[bool, str]] = {}
     for name in names if names is not None else tuple(specs):
         try:
-            report[name] = (True, str(resolve_root(get_spec(name, specs), roots)))
+            spec = get_spec(name, specs)
+            if spec.pooled:
+                found = [f"{site}={resolve_root(get_spec(site, specs), roots)}" for site in spec.pooled]
+                report[name] = (True, ", ".join(found))
+            else:
+                report[name] = (True, str(resolve_root(spec, roots)))
         except (DatasetRootError, UnknownDatasetError, ValueError) as error:
             report[name] = (False, str(error))
     return report
@@ -381,6 +432,21 @@ def dataset_block(
         raise ValueError(f"profile must be one of {PROFILES}, got {profile!r}")
     spec = get_spec(name, specs)
     dataset_class = _resolve_class(spec)
+    if spec.pooled:
+        params = {
+            "sources": {
+                site: {
+                    "dataset": member["dataset"],
+                    "root": str(resolve_root(get_spec(site, specs), roots)),
+                    "tables": list(member["tables"]),
+                }
+                for site, member in spec.pooled.items()
+            },
+            "dev": profile == "smoke",
+            "num_workers": num_workers if num_workers is not None else spec.num_workers,
+        }
+        params.update(overrides)
+        return {"class": dataset_class, "params": params}
     root = resolve_root(spec, roots)
     needs_cache = any(
         isinstance(v, str) and "{cache_root}" in v for v in spec.init_kwargs.values()

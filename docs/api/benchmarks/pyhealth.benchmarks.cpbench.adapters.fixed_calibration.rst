@@ -67,18 +67,6 @@ demonstrates execution, without simulating a label shift.
 Shared evaluation and cache settings are documented in
 :doc:`pyhealth.benchmarks.cpbench`.
 
-Subgroup reliability
---------------------
-
-Marginal coverage can hold while a subgroup (a site, a sex, an age band) is badly
-under-covered. Set ``method.options["subgroup_key"]`` to the name of a sample field (it
-need not be a model feature) and the result also reports ``worst_subgroup_miscoverage``,
-``subgroup_miscoverage_gap`` (largest minus smallest), ``n_subgroups`` and
-``smallest_subgroup_size``, and its metadata lists every group's miscoverage and size.
-The field is cached with the base outputs, so cached runs report it too, and the saved
-predictions keep each test row's group as ``batch:<key>``. The group-conditional adapter
-reports the same metrics for its own group field.
-
 API Reference
 -------------
 

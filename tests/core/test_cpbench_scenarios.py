@@ -52,8 +52,8 @@ class TestRegistryAxes(unittest.TestCase):
         for name, spec in load_specs().items():
             for axis in spec.shift_axes:
                 with self.subTest(dataset=name, axis=axis):
-                    self.assertEqual(
-                        set(spec.axis_sources[axis]), {"file", "patient_id", "column"}
+                    self.assertLessEqual(
+                        {"file", "patient_id", "column"}, set(spec.axis_sources[axis])
                     )
 
     def test_invalid_axis_sources_are_rejected(self):
@@ -64,6 +64,12 @@ class TestRegistryAxes(unittest.TestCase):
             "missing key": {**base, "axis_sources": {"site": {"file": "f", "column": "c"}}},
             "extra key": {**base, "axis_sources": {"site": {"file": "f", "patient_id": "p", "column": "c", "x": "y"}}},
             "not a mapping": {**base, "axis_sources": {"site": "f"}},
+            **{
+                f"lookup {lookup}": {**base, "axis_sources": {
+                    "site": {"file": "f", "patient_id": "p", "column": "c", "lookup": lookup}
+                }}
+                for lookup in (None, "f", {"file": "f"}, {"file": "f", "column": "c", "x": "y"})
+            },
         }
         for label, raw in cases.items():
             with self.subTest(case=label):
@@ -80,6 +86,25 @@ class TestPatientGroups(ScenarioCase):
         want = expected_groups(EICU / "patient.csv", "uniquepid", "hospitalid")
         self.assertEqual(got, want)
         self.assertGreater(len(got), 1)
+
+    def test_eicu_regions_come_from_the_hospital_table(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            pd.DataFrame({
+                "uniquepid": ["a", "b", "c", "d", "a"], "hospitalid": ["1", "2", "3", "9", "2"],
+            }).to_csv(root / "patient.csv", index=False)
+            pd.DataFrame({
+                "hospitalid": ["1", "2", "3"], "region": ["South", "West", None],
+            }).to_csv(root / "hospital.csv", index=False)
+            got = patient_groups("eicu", "region", roots={"eicu": root})
+            # a's first hospital decides; a blank or missing region is "unknown"
+            self.assertEqual(got, {"a": "South", "b": "West", "c": "unknown", "d": "unknown"})
+            self.assertEqual(patient_groups("eicu", "site", roots={"eicu": root})["a"], "1")
+            parts = ShiftSplit("eicu", "region", ["West"], ratios=[0.5, 0.5])
+            with mock.patch.dict(os.environ, {"CPBENCH_ROOT_EICU": str(root)}):
+                *source, target = parts.split_indices({p: [i] for i, p in enumerate("abcd")})
+        self.assertEqual(target.tolist(), [1])
+        self.assertEqual(sorted(i for part in source for i in part), [0, 2, 3])
 
     def test_mimic4_periods_match_an_independent_read(self):
         got = patient_groups("mimic4", "temporal")
@@ -163,6 +188,20 @@ class TestShiftSplit(ScenarioCase):
                 n_train, n_cal = len(self.owners(train)), len(self.owners(calibration))
                 self.assertLessEqual(abs(n_train / (n_train + n_cal) - ratios[0]), 1 / (n_train + n_cal) + 1e-9)
 
+    def test_three_ratios_add_a_validation_part_before_calibration(self):
+        two = self.parts(ratios=[0.5, 0.5], seed=3)
+        train, validation, calibration, test = self.parts(ratios=[0.5, 0.25, 0.25], seed=3)
+        np.testing.assert_array_equal(test, two[-1])
+        np.testing.assert_array_equal(train, two[0])  # same training patients
+        np.testing.assert_array_equal(np.sort(np.concatenate([validation, calibration])), two[1])
+        self.assertFalse(set(validation) & set(calibration))
+        for part in (validation, calibration):
+            self.assertGreater(len(part), 0)
+        # tiny shares still leave every part at least one patient
+        parts = self.parts(ratios=[0.999998, 0.000001, 0.000001], seed=3)
+        self.assertEqual(len(parts), 4)
+        self.assertTrue(all(len(p) for p in parts))
+
     def test_the_seed_changes_the_source_split_but_never_the_test_part(self):
         first, second = self.parts(seed=1), self.parts(seed=2)
         np.testing.assert_array_equal(first[2], second[2])
@@ -199,6 +238,7 @@ class TestShiftSplit(ScenarioCase):
             {"test_groups": []},
             {"test_groups": ["a", "a"]},
             {"test_groups": ["a"], "ratios": [0.5]},
+            {"test_groups": ["a"], "ratios": [0.25, 0.25, 0.25, 0.25]},
             {"test_groups": ["a"], "ratios": [0.6, 0.6]},
             {"test_groups": ["a"], "ratios": [0.0, 1.0]},
             {"test_groups": ["a"], "seed": True},

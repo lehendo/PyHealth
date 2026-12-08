@@ -1,9 +1,12 @@
 """Select the evaluation procedure for each explicitly supported method."""
 
+from functools import partial
 from pathlib import Path
 
 from pyhealth.benchmarks import Evaluation, Result
+from pyhealth.benchmarks.cpbench.shared.subgroups import run_with_subgroups
 from pyhealth.benchmarks.cpbench.shared.worst_slab import run_with_worst_slab
+from pyhealth.calib.generation import ConformalLanguageModeling
 from pyhealth.calib.predictioninterval import (
     ConformalizedQuantileRegressor,
     ConformalizedSurvivalDistribution,
@@ -34,6 +37,7 @@ from . import (
     enbpi,
     favmac,
     fixed_calibration,
+    generation,
     group_conditional,
     multilabel,
     online,
@@ -58,6 +62,7 @@ ADAPTERS = {
     ConformalizedSurvivalDistribution: survival,
     DRCOSARC: survival,
     EnbPI: enbpi,
+    ConformalLanguageModeling: generation,
     ClusterLabel: cluster_label,
     CovariateLabel: covariate_label,
     GroupConditionalConformal: group_conditional,
@@ -81,7 +86,9 @@ def run(evaluation: Evaluation, cache_dir: Path | None) -> Result:
     except KeyError:
         raise ValueError(f"No CPBench adapter for {method!r}") from None
 
-    return run_with_worst_slab(evaluation, cache_dir, adapter.run)
+    return run_with_subgroups(
+        evaluation, cache_dir, partial(run_with_worst_slab, run=adapter.run)
+    )
 
 
 def required_model_outputs(evaluation):

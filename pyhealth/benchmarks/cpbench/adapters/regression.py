@@ -1,5 +1,6 @@
 """Held-out evaluation of conformal prediction intervals for regression."""
 
+import hashlib
 from copy import deepcopy
 from dataclasses import replace
 from pathlib import Path
@@ -10,11 +11,13 @@ import torch
 from pyhealth.benchmarks import Evaluation, Result
 from pyhealth.benchmarks.cpbench.shared.collection import collect_predictions
 from pyhealth.benchmarks.cpbench.shared.evaluation_preparation import (
+    _model_cache_key,
     prediction_cache_path,
     prepare_evaluation,
     require_protocol,
 )
 from pyhealth.benchmarks.cpbench.shared.model_outputs import save_predictions
+from pyhealth.benchmarks.cpbench.shared.reuse import charge, once
 
 INTERVAL_METRICS = (
     "miscoverage_overall_ps",
@@ -90,6 +93,41 @@ def interval_metrics(y_true, y_prob, y_interval, names):
     return {name: float(values[name]()) for name in names}
 
 
+def fit_once(predictor, train, params, cache_dir):
+    """Fit the method's helper model once per trained model.
+
+    The helper learns from the training data, which re-draws, tune candidates and, for
+    some methods, levels share, so with a cache it is saved and reused; a random forest
+    on a large training set takes hours. It is seeded with the training seed rather
+    than each re-draw's method seed. ``predictor.fit_params`` names the settings that
+    change what is learned.
+
+    Examples:
+        >>> fit_once(predictor, splits["train"], params, "cache")  # doctest: +SKIP
+    """
+    if "random_state" in predictor.fit_params:
+        predictor.random_state = params["protocol"].get("seed", 0)
+    if cache_dir is None:
+        predictor.fit(train)
+        return
+    root = Path(cache_dir) / "cpbench"
+    key = _model_cache_key(params)
+    # a retrained model has other weights, so its helpers are others too
+    weights = (root / "checkpoints" / key / "model.ckpt").read_bytes()
+    settings = {name: getattr(predictor, name) for name in predictor.fit_params}
+    name = Evaluation({"method": type(predictor), "settings": settings}).id[:32]
+    path = root / "helpers" / key / f"{name}-{hashlib.sha256(weights).hexdigest()[:16]}.pkl"
+
+    def fit():
+        predictor.fit(train)
+        return predictor.fit_state()
+
+    state, spent, reused = once(path, fit)
+    if reused:  # a fit made here was timed as it ran
+        predictor.load_fit_state(state)
+        charge(spent)
+
+
 def run(evaluation: Evaluation, cache_dir: Path | None) -> Result:
     """Calibrate an interval method and score its test intervals.
 
@@ -118,7 +156,7 @@ def run(evaluation: Evaluation, cache_dir: Path | None) -> Result:
     label_key = model.label_keys[0]
     predictor = params["method"]["class"](model, **params["method"].get("params", {}))
     if predictor.needs_fit:
-        predictor.fit(splits["train"])
+        fit_once(predictor, splits["train"], params, cache_dir)
     predictor.calibrate(splits["calibration"], **(options.get("calibration_kwargs") or {}))
     predictor.eval()
 

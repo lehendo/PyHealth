@@ -61,6 +61,7 @@ from .imaging.stats import (
 )
 from .bcss import BCSSDataset as BCSSDataset
 from .cardiology import CardiologyDataset
+from .ccep_ecog import CCEPECoGDataset as CCEPECoGDataset
 from .brain_tumor_mri import BrainTumorMRIDataset as BrainTumorMRIDataset
 from .chaos import CHAOSDataset as CHAOSDataset
 from .chest_imagenome import ChestImaGenomeDataset as ChestImaGenomeDataset
@@ -118,6 +119,7 @@ from .cbis_ddsm import CBISDDSMDataset as CBISDDSMDataset
 from .isic2020 import ISIC2020Dataset as ISIC2020Dataset
 from .sample_dataset import SampleBuilder, SampleDataset, create_sample_dataset
 from .abide import ABIDEDataset as ABIDEDataset
+from .pooled import PooledDataset
 from .shhs import SHHSDataset
 from .sleepedf import SleepEDFDataset
 from .nsrr_sleep import NSRRSleepDataset as NSRRSleepDataset

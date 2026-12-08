@@ -1,5 +1,6 @@
 """The resumable, shardable runner and its records."""
 
+import dataclasses
 import json
 import shutil
 import tempfile
@@ -269,6 +270,20 @@ class TestPoolingAndReport(unittest.TestCase):
         self.assertEqual(sorted(flags.values()), [False, True])
         mixed = next(row for row in rows if row["mixed_hardware"])
         self.assertEqual(len(mixed["gpu_classes"]), 2)
+
+    def test_hardware_is_found_for_cells_with_further_fields(self):
+        # re-draw suites add calibrate_on (or a budget) to what names a cell
+        runs = [
+            dataclasses.replace(run, cell={**run.cell, "calibrate_on": "pool"}) for run in self.runs
+        ]
+        run_suite(runs, self.root, evaluate=FakeEvaluate(), log=lambda *_: None)
+        record = next(iter(load_records(self.root).values()))
+        record["gpu"] = "NVIDIA RTX A6000"
+        record_path(self.root, record["portable_id"]).write_text(json.dumps(record))
+        with mock.patch.dict("os.environ", {"CPBENCH_COMMIT": "abc"}):
+            rows = json.loads(write_report(self.suite, runs, self.root)["json"].read_text())
+        self.assertTrue(all(row["gpu_classes"] for row in rows), [row["gpu_classes"] for row in rows])
+        self.assertEqual(sorted(row["mixed_hardware"] for row in rows), [False, True])
 
 
 class TestRecordFormat(unittest.TestCase):

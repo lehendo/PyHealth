@@ -7,6 +7,7 @@ Paper:
     Distribution Shift." NeurIPS 2021. https://arxiv.org/abs/2106.00170
 """
 
+from bisect import bisect_left, insort
 from collections import deque
 
 import numpy as np
@@ -14,7 +15,6 @@ import torch
 from torch.utils.data import IterableDataset
 
 from pyhealth.calib.base_classes import SetPredictor
-from pyhealth.calib.predictionset.base_conformal import _query_quantile
 from pyhealth.calib.utils import prepare_numpy_dataset
 from pyhealth.models import BaseModel
 
@@ -131,6 +131,8 @@ class AdaptiveConformalInference(SetPredictor):
         if self._calibration_scores is None:
             raise RuntimeError("calibrate() first")
         self._scores = deque(self._calibration_scores.tolist(), maxlen=self.window)
+        # the same scores kept sorted, so a step costs no more than an insertion
+        self._sorted = sorted(self._scores)
         self.alpha_t = self.alpha
 
     def _threshold(self):
@@ -138,11 +140,18 @@ class AdaptiveConformalInference(SetPredictor):
             return np.inf
         if self.alpha_t >= 1:
             return -np.inf
-        return _query_quantile(np.asarray(self._scores), self.alpha_t)
+        # split conformal quantile: the ceil((1 - alpha_t)(n + 1))-th smallest score
+        n = len(self._sorted)
+        rank = int(np.ceil((1 - self.alpha_t) * (n + 1) - 1e-9)) - 1
+        return np.inf if rank >= n else self._sorted[rank]
 
     def _update(self, score, error):
         self.alpha_t += self.gamma * (self.alpha - float(error))
-        self._scores.append(float(score))
+        score = float(score)
+        if len(self._scores) == self._scores.maxlen:  # the window drops its oldest
+            del self._sorted[bisect_left(self._sorted, self._scores[0])]
+        self._scores.append(score)
+        insort(self._sorted, score)
 
     def forward(self, **kwargs) -> dict[str, torch.Tensor]:
         """Predict row by row, updating after each row when labels are passed.

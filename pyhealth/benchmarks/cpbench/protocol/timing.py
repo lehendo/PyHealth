@@ -6,6 +6,8 @@ import time
 
 import torch
 
+from ..shared.reuse import account
+
 TIMING_KEYS = ("calibration_seconds", "prediction_seconds")
 _PHASES = (("fit", TIMING_KEYS[0]), ("calibrate", TIMING_KEYS[0]), ("forward", TIMING_KEYS[1]))
 
@@ -21,7 +23,8 @@ def method_timing(method_class):
 
     Yields a dict whose ``calibration_seconds`` covers ``fit`` and ``calibrate`` and
     whose ``prediction_seconds`` covers ``forward``. A call made from inside another
-    timed call counts once, in the outer one. With cached model outputs, the times
+    timed call counts once, in the outer one. Shared work that a run reuses is
+    charged too (see :mod:`..shared.reuse`). With cached model outputs, the times
     are those of the conformal procedure alone, not of the model.
 
     Examples:
@@ -60,7 +63,8 @@ def method_timing(method_class):
             originals[name] = method_class.__dict__.get(name)
             setattr(method_class, name, timed(function, key))
     try:
-        yield seconds
+        with account(seconds):
+            yield seconds
     finally:
         for name, original in originals.items():
             if original is None:  # it was inherited

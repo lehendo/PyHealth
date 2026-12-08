@@ -36,9 +36,23 @@ datasets:
     tables: [diagnosis, medication, physicalexam]
     shift_axes:
       site: patient.hospitalid
+      region: hospital.region
     axis_sources:
       site: {file: patient.csv.gz, patient_id: uniquepid, column: hospitalid}
+      region:
+        file: patient.csv.gz
+        patient_id: uniquepid
+        column: hospitalid
+        lookup: {file: hospital.csv.gz, column: region}
     description: eICU Collaborative Research Database; the root holds the CSV tables.
+
+  mimic4_eicu:
+    dataset_class: PooledDataset
+    modality: ehr
+    pooled:
+      mimic4: {dataset: MIMIC4EHRDataset, tables: [patients, admissions, diagnoses_icd]}
+      eicu: {dataset: eICUDataset, tables: [diagnosis]}
+    description: MIMIC-IV and eICU read as one dataset, to train on one and test on the other.
 
   tuev:
     dataset_class: TUEVDataset
@@ -76,6 +90,15 @@ datasets:
       download: false
       metadata_dir: "{cache_root}/metadata/msd_hippocampus"
     description: Medical Segmentation Decathlon, hippocampus MRI (3D); the root is Task04_Hippocampus.
+
+  nsrr_shhs:
+    dataset_class: NSRRSleepDataset
+    modality: sleep
+    root_marker: "shhs*.edf"
+    init_kwargs:
+      cohort: shhs
+    num_workers: 8
+    description: Sleep Heart Health Study polysomnography with profusion sleep stages. The root holds the EDF and XML files and receives the dataset's index file, so for a read-only release point it at a folder of links.
 
   ptbxl:
     dataset_class: PTBXLDataset
