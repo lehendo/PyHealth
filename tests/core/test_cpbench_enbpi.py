@@ -14,7 +14,7 @@ from pyhealth.benchmarks.cpbench.benchmark import _seeded
 from pyhealth.benchmarks.cpbench.protocol import expand, parse_suite
 from pyhealth.benchmarks.cpbench.shared import evaluation_preparation as preparation
 from pyhealth.calib.predictioninterval import EnbPI, bootstrap_indices
-from pyhealth.datasets import PatientSplit, get_dataloader
+from pyhealth.datasets import PatientSplit, create_sample_dataset, get_dataloader
 from pyhealth.models import MLP
 from tests.core.test_cpbench_redraws import BLOCKS, document
 from tests.core.test_cpbench_regression import Dataset, Task
@@ -69,6 +69,34 @@ class TestEnbPIAdapter(unittest.TestCase):
         rows = bootstrap_indices(len(ids), 4, 1, 2)
         self.assertEqual(seen, [[ids[i] for i in row] for row in rows])
         self.assertEqual((result.metadata["n_models"], result.metadata["n_train"]), (4, len(ids)))
+
+    def test_a_held_bootstrap_sample_is_the_rows_of_the_split(self):
+        with tempfile.TemporaryDirectory() as directory:
+            built = create_sample_dataset(
+                [{"patient_id": f"p{i}", "x": [float(i), 1.0], "label": float(i)} for i in range(12)],
+                {"x": "tensor"}, {"label": "regression"}, in_memory=False,
+                dataset_name=directory,
+            )
+            # a training pass leaves the split shuffling: the rows must not follow it
+            list(get_dataloader(built, 4, shuffle=True, seed=3))
+            rows = [7, 0, 7, 11, 3]
+            held = preparation._HeldRows(built, rows)
+            read = built._held_samples
+            other = preparation._HeldRows(built, [1, 2])
+            self.assertIs(built._held_samples, read)  # read once, shared
+            built.set_shuffle(False)
+            plain = [built[i] for i in range(len(built))]
+            self.assertEqual(len(held), 5)
+            for sample, row in zip(held, rows):
+                self.assertEqual(sample["patient_id"], plain[row]["patient_id"])
+                self.assertTrue(torch.equal(sample["x"], plain[row]["x"]))
+                self.assertTrue(torch.equal(sample["label"], plain[row]["label"]))
+            self.assertEqual(held.patient_to_index, {"p7": [0, 2], "p0": [1], "p11": [3], "p3": [4]})
+            self.assertEqual([s["patient_id"] for s in other], ["p1", "p2"])
+            batch = next(iter(get_dataloader(held, 5, shuffle=True, seed=1)))
+            self.assertEqual(sorted(batch["patient_id"]), sorted(f"p{r}" for r in rows))
+            model = MLP(held, embedding_dim=4, hidden_dim=4)
+            self.assertEqual(model(**batch)["y_prob"].shape[0], 5)
 
     def test_equals_the_method_run_directly(self):
         with tempfile.TemporaryDirectory() as directory:
