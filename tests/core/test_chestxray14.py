@@ -7,6 +7,7 @@ Author:
 from pathlib import Path
 import hashlib
 import io
+import os
 import tarfile
 import tempfile
 import unittest
@@ -135,6 +136,19 @@ class TestChestXray14Dataset(unittest.TestCase):
         self.assertEqual(len(events), 6)
 
         self.assertEqual(events[0]['patient_sex'], 'F')
+
+    def test_an_up_to_date_index_is_not_rewritten(self):
+        index = self.root / "chestxray14-metadata-pyhealth.csv"
+        original = index.read_bytes()
+        os.utime(index, (1, 1))
+        self.dataset._index_data(str(self.root))
+        self.assertEqual(index.stat().st_mtime, 1)
+        index.write_bytes(original[: len(original) // 2])
+        self.dataset._index_data(str(self.root))
+        self.assertEqual(index.read_bytes(), original)
+        index.unlink()
+        self.dataset._index_data(str(self.root))
+        self.assertEqual(index.read_bytes(), original)
 
     def test_rgba_files_batch_with_grayscale_ones(self):
         # 519 of the release's 112,120 images are RGBA, the rest grayscale
