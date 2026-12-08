@@ -10,6 +10,7 @@ import torch
 from filelock import FileLock
 
 from pyhealth.benchmarks import Evaluation
+from pyhealth.datasets.sample_dataset import InMemorySampleDataset
 from pyhealth.datasets import (
     BaseDataset,
     SampleBuilder,
@@ -292,7 +293,35 @@ def _training_splits(splits, protocol):
     )[spec["index"]]
     torch.manual_seed(seed * 1000 + spec["index"])
 
-    return {**splits, "train": splits["train"].subset([int(i) for i in rows])}
+    return {**splits, "train": _HeldRows(splits["train"], [int(i) for i in rows])}
+
+
+class _HeldRows(InMemorySampleDataset):
+    """Rows of a sample dataset held in memory, in the order and number given.
+
+    A bootstrap sample takes rows at random, some of them twice. Read from disk one
+    at a time that is over ten times slower than reading the set once, which is done
+    for the first member and shared by the others.
+    """
+
+    def __init__(self, source, rows):  # the samples are already processed
+        samples = getattr(source, "_held_samples", None)
+        if samples is None:
+            source.set_shuffle(False)  # a training loader may have left it shuffling
+            samples = list(source)
+            if len(samples) != len(source):
+                raise RuntimeError("could not read every sample of the training split")
+            source._held_samples = samples
+        for name in ("input_schema", "output_schema", "input_processors",
+                     "output_processors", "dataset_name", "task_name"):
+            setattr(self, name, getattr(source, name))
+        owner = {row: patient for patient, mine in source.patient_to_index.items() for row in mine}
+        self.patient_to_index = {}
+        for place, row in enumerate(rows):
+            self.patient_to_index.setdefault(owner[row], []).append(place)
+        self.record_to_index = {}
+        self._data = [samples[row] for row in rows]
+        self._shuffle, self._shuffle_seed, self._epoch = False, 0, 0
 
 
 def prepare_bootstrap_model(params, splits, cache_dir=None):
