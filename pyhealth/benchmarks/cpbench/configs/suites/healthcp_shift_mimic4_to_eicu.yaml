@@ -2,6 +2,7 @@
 # validated at full scale.
 # Death in the next hospitalization from CCS diagnoses, age and sex. eICU gives only
 # discharge years, so its test patients are the few thousand whose order is certain.
+# No KMM: its table over 80,000 calibration patients takes 54 GB and hours a run.
 name: healthcp_shift_mimic4_to_eicu
 description: "Train and calibrate on MIMIC-IV, test on eICU"
 seeds: [42, 43, 44, 45, 46]
@@ -18,7 +19,6 @@ methods:
   - {name: label, class: pyhealth.calib.predictionset.LABEL}
   - {name: label_per_class, class: pyhealth.calib.predictionset.LABEL, options: {per_class_alpha: true}}
   - {name: covariate_kde, class: pyhealth.calib.predictionset.CovariateLabel}
-  - {name: covariate_kmm, class: pyhealth.calib.predictionset.CovariateLabel, options: {weights: kmm}}
   - {name: label_shift_bbse, class: pyhealth.calib.predictionset.LabelShift, options: {target_label_dist: bbse}}
   - {name: label_shift_oracle, class: pyhealth.calib.predictionset.LabelShift, options: {target_label_dist: oracle}}
   - {name: aci, class: pyhealth.calib.predictionset.AdaptiveConformalInference, tune: {gamma: [0.001, 0.005, 0.05]}}
