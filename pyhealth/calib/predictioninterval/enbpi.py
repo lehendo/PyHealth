@@ -13,7 +13,7 @@ import numpy as np
 import torch
 
 from pyhealth.calib.base_classes import SetPredictor
-from pyhealth.calib.utils import prepare_numpy_dataset
+from pyhealth.datasets import get_dataloader
 
 __all__ = ["EnbPI", "bootstrap_indices"]
 
@@ -43,6 +43,28 @@ def bootstrap_indices(
     rows = chosen[:, :, None] + np.arange(block_size)
 
     return rows.reshape(n_models, -1)[:, :n_samples]
+
+
+def _sorted_quantiles(values: np.ndarray, q: np.ndarray) -> np.ndarray:
+    """``np.quantile`` (linear) of an array that is already sorted."""
+    if np.isnan(values[-1]):  # NaN sorts last, and np.quantile then returns NaN
+        return np.full(len(q), np.nan)
+    at = (len(values) - 1) * q
+    below = np.floor(at).astype(np.intp)
+    low, high = values[below], values[np.minimum(below + 1, len(values) - 1)]
+    share, step = at - below, high - low
+    return np.where(share >= 0.5, high - step * (1 - share), low + step * share)
+
+
+def _replace_sorted(values: np.ndarray, old: float, new: float) -> None:
+    """Take ``old`` out of a sorted array and put ``new`` in, in place."""
+    i, j = np.searchsorted(values, (old, new))
+    if j > i:
+        values[i : j - 1] = values[i + 1 : j]
+        values[j - 1] = new
+    else:
+        values[j + 1 : i + 1] = values[j:i]
+        values[j] = new
 
 
 class EnbPI(SetPredictor):
@@ -82,6 +104,7 @@ class EnbPI(SetPredictor):
     """
 
     requires_feedback = True
+    fit_params: tuple = ()  # what is fitted depends on the models and their rows only
 
     def __init__(
         self,
@@ -119,15 +142,26 @@ class EnbPI(SetPredictor):
         self.betas = np.linspace(0.0, self.alpha, int(n_beta))
         self.debug = debug
         self.weights = None
+        self._sorted, self._sorted_of = None, None  # the window in order of size
 
     def _predict_all(self, dataset):
-        """Every member's predictions (models, rows) and the true values."""
-        predictions, truth = [], None
-        for member in self.members:
-            data = prepare_numpy_dataset(member, dataset, ["y_prob", "y_true"], debug=self.debug)
-            predictions.append(np.asarray(data["y_prob"], dtype=np.float64).reshape(-1))
-            truth = np.asarray(data["y_true"], dtype=np.float64).reshape(-1)
-        return np.stack(predictions), truth
+        """Every member's predictions (models, rows) and the true values.
+
+        The data is read once and every member sees each batch: reading it once per
+        member makes loading, not the models, most of the work.
+        """
+        predictions, truth = [], []
+        with torch.no_grad():
+            for index, batch in enumerate(get_dataloader(dataset, 32, shuffle=False)):
+                if self.debug and index % 10 != 0:
+                    continue
+                outputs = [member(**batch) for member in self.members]
+                predictions.append(np.stack([o["y_prob"].cpu().numpy().reshape(-1) for o in outputs]))
+                truth.append(outputs[-1]["y_true"].cpu().numpy().reshape(-1))
+        return (
+            np.concatenate(predictions, axis=1).astype(np.float64),
+            np.concatenate(truth).astype(np.float64),
+        )
 
     def fit(self, train_dataset):
         """Compute the leave-one-out errors on the data the ensemble was drawn from.
@@ -153,6 +187,21 @@ class EnbPI(SetPredictor):
         self._fitted_errors = errors
         self._window = errors.copy()
         self._start = errors.copy()
+        self._pending = []
+
+    def fit_state(self) -> dict:
+        """What :meth:`fit` learned, to reuse with the same models and rows."""
+        self._require_fit()
+        return {"weights": self.weights, "errors": self._fitted_errors}
+
+    def load_fit_state(self, state: dict) -> None:
+        """Take over another instance's :meth:`fit_state` instead of fitting."""
+        if set(state) != {"weights", "errors"} or len(state["weights"]) != len(self.members):
+            raise ValueError("not the fit of this ensemble")
+        self.weights = state["weights"]
+        self._fitted_errors = state["errors"]
+        self._window = self._fitted_errors.copy()
+        self._start = self._fitted_errors.copy()
         self._pending = []
 
     def calibrate(self, cal_dataset):
@@ -183,13 +232,22 @@ class EnbPI(SetPredictor):
     def _observe(self, error):
         self._pending.append(error)
         if len(self._pending) == self.update_every:
-            size = len(self._window)
-            self._window = np.concatenate([self._window, self._pending])[-size:]
+            size, new = len(self._window), len(self._pending)
+            joined = np.concatenate([self._window, self._pending])
+            if self._sorted_of is self._window and new < size:
+                # keep the order up to date instead of sorting again for every row
+                for old, value in zip(joined[:new], joined[size:]):
+                    _replace_sorted(self._sorted, old, value)
+                self._window = self._sorted_of = joined[-size:]
+            else:
+                self._window = joined[-size:]
             self._pending = []
 
     def _bounds(self):
-        low = np.quantile(self._window, self.betas)
-        high = np.quantile(self._window, np.minimum(1 - self.alpha + self.betas, 1.0))
+        if self._sorted_of is not self._window:
+            self._sorted, self._sorted_of = np.sort(self._window), self._window
+        low = _sorted_quantiles(self._sorted, self.betas)
+        high = _sorted_quantiles(self._sorted, np.minimum(1 - self.alpha + self.betas, 1.0))
         best = int(np.argmin(high - low))
         return low[best], high[best]
 
