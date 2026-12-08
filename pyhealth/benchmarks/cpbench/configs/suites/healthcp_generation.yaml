@@ -1,0 +1,31 @@
+# HealthCP-Bench suite. DRAFT: model sizes and training limits have not been
+# validated at full scale.
+# Levels are looser than elsewhere: a language model often cannot reach 99%.
+name: healthcp_generation
+description: "Next-visit code generation on MIMIC-IV"
+seeds: [42, 43, 44, 45, 46]
+alphas: [0.1, 0.2, 0.3, 0.4, 0.5]
+split: {class: pyhealth.datasets.PatientSplit, ratios: [0.6, 0.4]}  # train, held out
+redraws: {count: 20, calibration_fraction: 0.5}
+batch_size: 16
+device: cuda
+metrics: [miscoverage_overall_ps, set_size, samples_drawn, abstention_rate, any_admissible_rate]
+methods:
+  - {name: clm_max, class: pyhealth.calib.generation.ConformalLanguageModeling, params: {score: max}}
+  - {name: clm_sum, class: pyhealth.calib.generation.ConformalLanguageModeling, params: {score: sum}}
+  - {name: clm_first_k, class: pyhealth.calib.generation.ConformalLanguageModeling, params: {score: first_k}}
+  - {name: clm_first_k_reject, class: pyhealth.calib.generation.ConformalLanguageModeling, params: {score: first_k_reject}}
+datasets:
+  - name: mimic4
+    task:
+      class: pyhealth.tasks.EHRSequenceGenerationMIMIC4
+      attributes:
+        sex: patients.gender
+        age_band: {from: patients.anchor_age, bins: [45, 65, 80]}
+        race_ethnicity: {from: admissions.race, categories: race_ethnicity}
+    subgroups: [sex, age_band, race_ethnicity]
+    models:
+      - name: gpt2
+        class: pyhealth.models.generators.gpt2.GPT2
+        params: {embed_dim: 128, n_heads: 4, n_layers: 4, max_len: 512}
+        training: {epochs: 20, optimizer_params: {lr: 0.001}}
