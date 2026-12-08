@@ -32,6 +32,9 @@ class _IntervalPredictor(SetPredictor):
 
     needs_embeddings = False
     needs_fit = False
+    # constructor arguments that change what fit learns, and what fit sets
+    fit_params: tuple = ()
+    fit_attributes: tuple = ()
 
     def __init__(self, model: BaseModel, alpha: float, debug: bool = False, **kwargs):
         super().__init__(model, **kwargs)
@@ -74,6 +77,20 @@ class _IntervalPredictor(SetPredictor):
             return
         prediction, truth, embeddings = self._collect(train_dataset)
         self._fit(prediction, truth, embeddings)
+        self.fitted = True
+
+    def fit_state(self) -> dict:
+        """What :meth:`fit` learned, to reuse with the same model and ``fit_params``."""
+        if not self.fitted:
+            raise RuntimeError(f"{type(self).__name__} is not fitted")
+        return {name: getattr(self, name) for name in self.fit_attributes}
+
+    def load_fit_state(self, state: dict) -> None:
+        """Take over another instance's :meth:`fit_state` instead of fitting."""
+        if set(state) != set(self.fit_attributes):
+            raise ValueError(f"expected {list(self.fit_attributes)}, got {sorted(state)}")
+        for name, value in state.items():
+            setattr(self, name, value)
         self.fitted = True
 
     def calibrate(self, cal_dataset: IterableDataset):
@@ -151,24 +168,37 @@ class NormalizedResidualRegressor(_IntervalPredictor):
         floor: Added to ``rho(x)``, as a share of the mean training error, so a
             point predicted to be very easy still gets a nonzero width.
         random_state: Seed of the forest.
+        n_jobs: Threads that fit the forest (scikit-learn's ``n_jobs``); the forest
+            is the same for any number.
     """
 
     needs_embeddings = True
     needs_fit = True
 
-    def __init__(self, model, alpha, floor: float = 0.1, random_state: int = 0, **kwargs):
+    fit_params = ("random_state",)
+    fit_attributes = ("difficulty", "mean_error")
+
+    def __init__(self, model, alpha, floor: float = 0.1, random_state: int = 0,
+                 n_jobs: int | None = None, **kwargs):
         super().__init__(model, alpha, **kwargs)
         if floor <= 0:
             raise ValueError("floor must be positive")
         self.floor = float(floor)
         self.random_state = random_state
+        self.n_jobs = n_jobs
 
     def _fit(self, prediction, truth, embeddings):
         errors = np.abs(truth - prediction)
         self.difficulty = RandomForestRegressor(
-            n_estimators=100, min_samples_leaf=5, random_state=self.random_state
+            n_estimators=100, min_samples_leaf=5, random_state=self.random_state,
+            n_jobs=self.n_jobs,
         ).fit(embeddings, errors)
-        self.offset = self.floor * max(float(errors.mean()), 1e-12)
+        self.mean_error = max(float(errors.mean()), 1e-12)
+
+    @property
+    def offset(self) -> float:
+        """``floor`` as a share of the mean training error."""
+        return self.floor * self.mean_error
 
     def _rho(self, embeddings):
         return self.difficulty.predict(embeddings) + self.offset
@@ -202,6 +232,8 @@ class ConformalizedQuantileRegressor(_IntervalPredictor):
 
     needs_embeddings = True
     needs_fit = True
+    fit_params = ("alpha", "random_state")
+    fit_attributes = ("quantiles",)
 
     def __init__(self, model, alpha, random_state: int = 0, **kwargs):
         super().__init__(model, alpha, **kwargs)
