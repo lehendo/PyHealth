@@ -14,6 +14,7 @@ import numpy as np
 from pyhealth.benchmarks import Evaluation
 from pyhealth.benchmarks.cpbench.shared.classification import BATCH_PREFIX
 from pyhealth.benchmarks.cpbench.shared.evaluation_preparation import prepare_evaluation
+from pyhealth.benchmarks.cpbench.shared.reuse import patient_ids
 
 # smaller groups are listed but do not decide the worst group or the gap
 MIN_GROUP_SIZE = 30
@@ -56,6 +57,10 @@ def group_report(errors, sizes, groups, *, error_name="miscoverage", size_name="
     report[f"worst_{error_name}"] = max(large) if large else float("nan")
     report[f"{error_name}_gap"] = max(large) - min(large) if large else float("nan")
     return report
+
+
+# generation's subgroup fields, by (cache, dataset and task, fields), then patient
+_FIELDS: dict = {}
 
 
 def _per_row(saved):
@@ -126,8 +131,15 @@ def run_with_subgroups(evaluation, cache_dir, run) -> "Result":
         test = splits["test"]
         if len(test) != len(errors):
             raise ValueError("subgroups: samples and predictions are for different rows")
-        samples = [test[i] for i in range(len(test))]
-        groups = {field: [sample[field] for sample in samples] for field in fields}
+        # one sample per patient; each is read once per process, not once per run
+        place = Evaluation({key: inner.params[key] for key in ("dataset", "task")}).id
+        known = _FIELDS.setdefault((str(cache_dir), place, tuple(fields)), {})
+        patients = patient_ids(test)
+        for row, patient in enumerate(patients):
+            if patient not in known:
+                sample = test[row]
+                known[patient] = {field: sample[field] for field in fields}
+        groups = {field: [known[patient][field] for patient in patients] for field in fields}
         return _with_groups(result, errors, sizes, groups, names)
 
     _, _, model = prepare_evaluation(
