@@ -145,6 +145,60 @@ class TestEnbPI(unittest.TestCase):
         self.assertAlmostEqual(covered, 0.9, delta=0.025)
         self.assertAlmostEqual(np.mean(bounds[:, 1] - bounds[:, 0]), 3.29, delta=0.3)
 
+    def test_the_interval_is_the_one_np_quantile_gives(self):
+        """The window is kept sorted as it moves; the bounds must not change at all."""
+        rng = np.random.default_rng(1)
+        for size, every, alpha in ((1, 1, 0.1), (2, 1, 0.5), (7, 3, 0.2), (50, 1, 0.05),
+                                   (53, 8, 0.01), (5, 9, 0.2), (997, 1, 0.1)):
+            with self.subTest(size=size, update_every=every, alpha=alpha):
+                predictor = EnbPI([Line(), Line()], bootstrap_indices(4, n_models=2),
+                                  alpha=alpha, update_every=every)
+                predictor.weights = np.array([0.5, 0.5])
+                predictor._window, predictor._pending = np.round(rng.standard_normal(size), 1), []
+                for _ in range(120):
+                    low = np.quantile(predictor._window, predictor.betas)
+                    high = np.quantile(predictor._window, np.minimum(1 - alpha + predictor.betas, 1.0))
+                    best = int(np.argmin(high - low))
+                    self.assertEqual(predictor._bounds(), (low[best], high[best]))
+                    predictor._observe(float(np.round(rng.standard_normal() * 3, 1)))  # with ties
+
+    def test_a_missing_error_gives_no_interval(self):
+        predictor = EnbPI([Line(), Line()], bootstrap_indices(4, n_models=2), alpha=0.2)
+        predictor._window, predictor._pending = np.array([0.0, 1.0, 2.0]), []
+        predictor._bounds()
+        predictor._observe(float("nan"))
+        self.assertTrue(np.isnan(predictor._bounds()).all())
+        for value in (1.0, 2.0, 3.0):  # once it has left the window
+            predictor._observe(value)
+        low = np.quantile([1.0, 2.0, 3.0], predictor.betas)
+        high = np.quantile([1.0, 2.0, 3.0], np.minimum(0.8 + predictor.betas, 1.0))
+        best = int(np.argmin(high - low))
+        self.assertEqual(predictor._bounds(), (low[best], high[best]))
+
+    def test_one_pass_over_the_data_gives_each_member_its_predictions(self):
+        models = [Line(1, 0), Line(2, 1), Line(0, 5)]
+        data = dataset(np.arange(70.0), np.arange(70.0) * 3)
+        predictor = EnbPI(models, bootstrap_indices(70, n_models=3), alpha=0.2)
+        predictions, truth = predictor._predict_all(data)
+        x = np.arange(70.0)
+        np.testing.assert_array_equal(predictions, np.stack([x, 2 * x + 1, np.full(70, 5.0)]))
+        np.testing.assert_array_equal(truth, 3 * x)
+
+    def test_a_saved_fit_gives_the_same_intervals(self):
+        rng = np.random.default_rng(2)
+        x, y = rng.normal(size=60), rng.normal(size=60)
+        rows = bootstrap_indices(60, n_models=5, random_state=0)
+        models = [Line(float(i), 0) for i in range(5)]
+        fitted, loaded = EnbPI(models, rows), EnbPI(models, rows)
+        fitted.fit(dataset(x, y))
+        loaded.load_fit_state(fitted.fit_state())
+        first = fitted(**batch(x[:20], y[:20]))["y_interval"].numpy()
+        np.testing.assert_array_equal(loaded(**batch(x[:20], y[:20]))["y_interval"].numpy(), first)
+        with self.assertRaisesRegex(ValueError, "not the fit"):
+            EnbPI(models[:2], rows[:2]).load_fit_state(fitted.fit_state())
+        with self.assertRaisesRegex(RuntimeError, "fitted"):
+            EnbPI(models, rows).fit_state()
+
     def test_misuse(self):
         rows = bootstrap_indices(4, n_models=2)
         with self.assertRaisesRegex(ValueError, "at least two"):
