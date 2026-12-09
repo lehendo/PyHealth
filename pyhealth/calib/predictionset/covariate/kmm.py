@@ -24,6 +24,7 @@ def kmm_weights(
     eps: Optional[float] = None,
     max_iter: int = 5000,
     tol: float = 1e-7,
+    device: Optional[str] = None,
 ) -> np.ndarray:
     """Weights that make the calibration sample's kernel mean match the test sample's.
 
@@ -40,7 +41,9 @@ def kmm_weights(
     test point, an approximation to weighted conformal prediction.
 
     The kernel matrix has ``n * n`` entries, so memory grows with the square of the
-    calibration size.
+    calibration size, and each solver step reads all of it. With tens of thousands
+    of calibration points a GPU (``device="cuda"``) is far faster; it needs
+    ``8 * n * n`` bytes of its memory.
 
     Args:
         cal_embeddings: Calibration points, shape ``(n, d)``.
@@ -51,6 +54,8 @@ def kmm_weights(
         eps: How far the mean weight may be from 1. Default ``(sqrt(n) - 1) / sqrt(n)``.
         max_iter: Iteration limit of the projected gradient solver.
         tol: Stop when no weight moves by more than this.
+        device: A torch device to solve on, with the same steps in double precision.
+            Default: NumPy on the CPU.
 
     Returns:
         Weights of shape ``(n,)``.
@@ -81,6 +86,9 @@ def kmm_weights(
     if eps < 0 or not B > 0 or n * B < low:
         raise ValueError("need eps >= 0 and B large enough for the mean weight to reach 1 - eps")
 
+    if device is not None:
+        return _solve_with_torch(x, z, bandwidth, B, low, high, max_iter, tol, device)
+
     kernel = _gaussian(x, x, bandwidth)
     kappa = np.zeros(n)
     for start in range(0, len(z), 4096):
@@ -102,6 +110,62 @@ def kmm_weights(
         if np.abs(change).max() < tol:
             break
     return weights
+
+
+def _solve_with_torch(x, z, bandwidth, upper, low, high, max_iter, tol, device):
+    """The solve above on a torch device, freeing its memory afterwards."""
+    import torch
+
+    def gaussian(a, b):
+        squared = (a**2).sum(1)[:, None] + (b**2).sum(1)[None, :] - 2 * a @ b.T
+        return torch.exp(-squared.clamp_min(0) / (2 * bandwidth**2))
+
+    def project(v):
+        clipped = v.clamp(0, upper)
+        total = clipped.sum().item()
+        if low <= total <= high:
+            return clipped
+        target = low if total < low else high
+        left, right = v.min().item() - upper, v.max().item()
+        for _ in range(100):
+            middle = (left + right) / 2
+            if (v - middle).clamp(0, upper).sum().item() > target:
+                left = middle
+            else:
+                right = middle
+        return (v - (left + right) / 2).clamp(0, upper)
+
+    kernel = None
+    try:
+        x = torch.as_tensor(x, dtype=torch.float64, device=device)
+        z = torch.as_tensor(z, dtype=torch.float64, device=device)
+        n = len(x)
+        kernel = torch.empty((n, n), dtype=torch.float64, device=device)
+        for start in range(0, n, 2048):  # in blocks: one n by n matrix at a time
+            kernel[start : start + 2048] = gaussian(x[start : start + 2048], x)
+        kappa = torch.zeros(n, dtype=torch.float64, device=device)
+        for start in range(0, len(z), 4096):
+            kappa += gaussian(x, z[start : start + 4096]).sum(1)
+        kappa *= n / len(z)
+
+        step = 1.0 / kernel.sum(1).max().item()
+        weights = project(torch.ones(n, dtype=torch.float64, device=device))
+        point, momentum = weights, 1.0
+        for _ in range(max_iter):
+            update = project(point - step * (kernel @ point - kappa))
+            change = update - weights
+            if torch.dot(point - update, change).item() > 0:
+                momentum = 1.0
+            following = (1 + np.sqrt(1 + 4 * momentum**2)) / 2
+            point = update + (momentum - 1) / following * change
+            weights, momentum = update, following
+            if change.abs().max().item() < tol:
+                break
+        return weights.cpu().numpy()
+    finally:
+        kernel = None  # a shared GPU: hand the memory back, solved or not
+        if torch.device(device).type == "cuda":
+            torch.cuda.empty_cache()
 
 
 def _gaussian(a, b, bandwidth):
