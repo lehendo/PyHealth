@@ -4,9 +4,11 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import numpy as np
+import torch
 
 from pyhealth.benchmarks import Evaluation
 from pyhealth.benchmarks.cpbench import CPBench
@@ -77,6 +79,33 @@ class TestKernelMeanMatching(unittest.TestCase):
             uncached, seconds = run_timed(CovariateLabel, kmm(0.4), None)
             self.assertGreaterEqual(seconds["calibration_seconds"], 0.5)
         self.assertEqual(uncached.metrics, second.metrics)
+
+    def test_a_gpu_run_solves_there_and_falls_back_when_its_memory_is_full(self):
+        rng = np.random.default_rng(0)
+        calibration, test = rng.normal(size=(40, 2)), rng.normal(0.5, 1, (30, 2))
+        original = covariate_label.kmm_weights
+        expected = original(calibration, test)
+        card = SimpleNamespace(uuid="test-card")
+
+        for full in (False, True):
+            devices = []
+
+            def solve(cal, held, device=None, **settings):
+                devices.append(device)
+                if device is not None and full:
+                    raise torch.cuda.OutOfMemoryError("no room")
+                return original(cal, held, **settings)
+
+            with self.subTest(full=full), tempfile.TemporaryDirectory() as folder, \
+                    patch.object(covariate_label, "kmm_weights", solve), \
+                    patch.object(torch.cuda, "get_device_properties", lambda device: card):
+                got = covariate_label._matched_weights(calibration, test, {}, Path(folder), "cuda")
+                np.testing.assert_array_equal(got, expected)
+                self.assertEqual(devices, ["cuda", None] if full else ["cuda"])
+                covariate_label._matched_weights(calibration, test, {}, Path(folder), "cuda")
+                self.assertEqual(len(devices), 2 if full else 1)  # saved, not solved again
+                covariate_label._matched_weights(calibration, test, {}, None, "cpu")
+                self.assertIsNone(devices[-1])
 
     def test_weight_settings_are_part_of_the_key(self):
         calls = []

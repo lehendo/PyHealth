@@ -1,6 +1,9 @@
 """Covariate-shift correction using native density estimation or supplied weights."""
 
 import hashlib
+import os
+import tempfile
+from contextlib import nullcontext
 from copy import deepcopy
 from dataclasses import replace
 from pathlib import Path
@@ -8,6 +11,7 @@ from pathlib import Path
 import numpy as np
 
 import torch
+from filelock import FileLock
 
 from pyhealth.benchmarks import Evaluation, Result
 from pyhealth.benchmarks.cpbench.shared.classification import (
@@ -160,6 +164,7 @@ def run(evaluation: Evaluation, cache_dir: Path | None) -> Result:
             _extract_embeddings(model, splits["test"], batch_size),
             options.get("weight_params") or {},
             cache_dir,
+            params["protocol"].get("device", "cpu"),
         )
 
     elif calibration.get("cal_weights") is None:
@@ -206,10 +211,12 @@ def run(evaluation: Evaluation, cache_dir: Path | None) -> Result:
     return result
 
 
-def _matched_weights(calibration, test, settings, cache_dir):
+def _matched_weights(calibration, test, settings, cache_dir, device="cpu"):
     """KMM weights, computed once for the runs that share these embeddings.
 
-    They do not depend on the level and take minutes for large samples.
+    They do not depend on the level and take minutes for large samples. A run on a
+    GPU solves there, one solve at a time per GPU: a CPU takes tens of times as
+    long, and several large kernels at once would not fit the GPU's memory.
     """
     path = None
     if cache_dir is not None:
@@ -219,7 +226,23 @@ def _matched_weights(calibration, test, settings, cache_dir):
             digest.update(f"{array.shape}{array.dtype}".encode())
             digest.update(array.tobytes())
         path = Path(cache_dir) / "cpbench" / "weights" / f"kmm-{digest.hexdigest()[:40]}.pkl"
-    weights, spent, _ = once(path, lambda: kmm_weights(calibration, test, **settings))
+    on_gpu = torch.device(device).type == "cuda"
+
+    def solve():
+        if on_gpu:
+            try:
+                return kmm_weights(calibration, test, **{"device": str(device), **settings})
+            except torch.cuda.OutOfMemoryError:
+                pass  # others hold the GPU's memory: the CPU gives the same weights
+        return kmm_weights(calibration, test, **settings)
+
+    turn = nullcontext()
+    if on_gpu and (path is None or not path.exists()):
+        card = torch.cuda.get_device_properties(device)
+        name = f"pyhealth-kmm-{os.getuid()}-{getattr(card, 'uuid', device)}.lock"
+        turn = FileLock(os.path.join(tempfile.gettempdir(), name))
+    with turn:  # waiting for the GPU is not part of the solve's time
+        weights, spent, _ = once(path, solve)
     charge(spent)
     return weights
 
