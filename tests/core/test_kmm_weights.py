@@ -1,6 +1,7 @@
 import unittest
 
 import numpy as np
+import torch
 from scipy.optimize import minimize
 
 from pyhealth.calib.predictionset.covariate import kmm_weights
@@ -87,6 +88,21 @@ class TestKMM(unittest.TestCase):
         ):
             with self.subTest(v=v):
                 np.testing.assert_allclose(_project(np.array(v), upper, low, high), expected, atol=1e-9)
+
+    def test_the_torch_solve_takes_the_same_steps(self):
+        rng = np.random.default_rng(6)
+        devices = ["cpu"] + (["cuda"] if torch.cuda.is_available() else [])
+        x, z = rng.normal(0, 1, (2500, 3)), rng.normal(0.8, 1, (4500, 3))  # more than one block
+        small = (x[:60], z[:80])
+        cases = [((x, z), {"max_iter": 200}), (small, {}),
+                 (small, {"B": 1.5, "eps": 0.05}), (small, {"B": 3.0, "eps": 0.0}),  # the sum binds
+                 (small, {"bandwidth": 0.3, "tol": 1e-3})]
+        for device in devices:
+            for (cal, test), kwargs in cases:
+                with self.subTest(device=device, n=len(cal), kwargs=kwargs):
+                    got = kmm_weights(cal, test, device=device, **kwargs)
+                    self.assertIsInstance(got, np.ndarray)
+                    np.testing.assert_allclose(got, kmm_weights(cal, test, **kwargs), rtol=0, atol=1e-8)
 
     def test_bad_input(self):
         x = np.zeros((3, 2))
