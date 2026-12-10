@@ -165,12 +165,27 @@ def _validate_protocol(
 
     if redraw is not None:
         required = {"index", "calibration_fraction"}
-        optional = {"calibration_patients", "calibrate_on"}
+        optional = {"calibration_patients", "calibrate_on", "test_shift"}
         if not isinstance(redraw, Mapping) or not required <= set(redraw) <= required | optional:
             raise ValueError(
                 "protocol.redraw needs index and calibration_fraction, "
-                "and optionally calibration_patients and calibrate_on"
+                "and optionally calibration_patients, calibrate_on and test_shift"
             )
+        shift = redraw.get("test_shift")
+        if shift is not None:
+            if (
+                not isinstance(shift, Mapping)
+                or set(shift) - {"kind", "strength", "calibration"}
+                or not {"kind", "strength"} <= set(shift)
+                or shift["kind"] not in ("label", "covariate", "confidence")
+                or isinstance(shift["strength"], bool)
+                or not isinstance(shift["strength"], (int, float))
+                or shift.get("calibration", "source") not in ("source", "target")
+            ):
+                raise ValueError(
+                    "protocol.redraw.test_shift needs kind ('label', 'covariate' or 'confidence'), a numeric "
+                    "strength and optionally calibration ('source' or 'target')"
+                )
         if redraw.get("calibrate_on", "pool") not in ("source", "pool"):
             raise ValueError("protocol.redraw.calibrate_on must be 'source' or 'pool'")
         budget = redraw.get("calibration_patients", 1)
