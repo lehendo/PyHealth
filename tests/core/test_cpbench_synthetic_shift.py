@@ -43,15 +43,25 @@ class TestShiftRows(unittest.TestCase):
         rng = np.random.default_rng(2)
         points = rng.normal(0, 1, (300_000, 3)) * np.array([3.0, 1.0, 0.5])  # main direction: axis 0
         labels = np.zeros(len(points), dtype=int)
-        for strength in (0.5, 1.0, -1.0):
+        z = (points[:, 0] - points[:, 0].mean()) / points[:, 0].std()
+        for strength in (0.5, 1.0, -1.0, 2.0):
             with self.subTest(strength=strength):
                 kept = shift_rows(labels, points, kind="covariate", strength=strength, seed=3, index=0)
-                z = points[kept, 0] / 3.0
-                self.assertAlmostEqual(abs(z.mean()), abs(strength), delta=0.05)  # N(0,1) tilted by e^{s z}
-                self.assertAlmostEqual(z.std(), 1.0, delta=0.05)
+                tilt = np.exp(strength * z)
+                weight = np.minimum(tilt, np.quantile(tilt, 0.95))  # the documented, capped density ratio
+                self.assertAlmostEqual(z[kept].mean(), (z * weight).sum() / weight.sum(), delta=0.03)
                 np.testing.assert_allclose(points[kept, 1:].mean(0), 0.0, atol=0.03)
         positive = shift_rows(labels, points, kind="covariate", strength=1.0, seed=3, index=0)
         self.assertGreater(points[positive, 0].mean(), 0)  # the sign of the direction is fixed
+
+    def test_a_long_tailed_score_still_keeps_a_workable_share_of_the_rows(self):
+        rng = np.random.default_rng(6)
+        p = 1 - rng.beta(0.3, 30, 100_000)  # a model that is sure about nearly everyone
+        labels = (rng.random(len(p)) < 0.02).astype(int)
+        for strength in (-3.0, -1.0, 1.0, 3.0):
+            with self.subTest(strength=strength):
+                kept = shift_rows(labels, kind="confidence", strength=strength, seed=1, index=0, probabilities=p)
+                self.assertGreater(kept.mean(), 0.03)
 
     def test_confidence_shift_moves_towards_the_inputs_the_model_is_sure_or_unsure_about(self):
         rng = np.random.default_rng(4)

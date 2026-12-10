@@ -94,6 +94,7 @@ def budget_rows(patient_ids, *, seed, index, calibration_patients=None):
 
 
 SHIFT_KINDS = ("label", "covariate", "confidence")
+TILT_TAIL = 0.05  # share of rows whose tilted weight is cut off at the cap
 
 
 def shift_rows(labels, embeddings=None, *, kind, strength, seed, index, probabilities=None):
@@ -110,10 +111,15 @@ def shift_rows(labels, embeddings=None, *, kind, strength, seed, index, probabil
       P(x | y) does not change.
     * ``"covariate"``: with ``z`` the embedding's coordinate on its first principal
       direction (standardized, computed from all of the pool's rows), the density of
-      ``x`` is multiplied by ``exp(strength * z)``. P(y | x) does not change.
-    * ``"confidence"``: the same tilt along the model's confidence (its largest
-      predicted probability, standardized over the pool), so a negative strength moves
-      the test inputs towards the ones the model is unsure about, where it errs more.
+      ``x`` is multiplied by ``min(exp(strength * z), c)``. P(y | x) does not change.
+    * ``"confidence"``: the same along the model's confidence (its largest predicted
+      probability, standardized over the pool), so a negative strength moves the test
+      inputs towards the ones the model is unsure about, where it errs more.
+
+    The cap ``c`` is the 95th percentile of ``exp(strength * z)`` over the pool. Without
+    it a strong tilt keeps almost no row when the score has a long tail (a mortality
+    model is confident about nearly everyone). The density ratio is still exactly known:
+    it is the capped weight.
 
     The rows kept depend only on the pool, the strength, ``seed`` and ``index``, never
     on the method that will use them.
@@ -180,7 +186,8 @@ def shift_rows(labels, embeddings=None, *, kind, strength, seed, index, probabil
         if not spread > 0:
             raise ValueError("the pool has no spread to shift along")
         tilt = np.exp(strength * (score / spread))
-        chance = tilt / tilt.max()
+        cap = np.quantile(tilt, 1.0 - TILT_TAIL)
+        chance = np.minimum(tilt, cap) / cap
     kept = np.random.default_rng([seed, index, 2]).random(len(labels)) < chance
     if not kept.any():
         raise ValueError("the shift leaves no row of the pool")
