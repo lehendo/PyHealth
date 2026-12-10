@@ -28,6 +28,15 @@ datasets:
       temporal: {file: hosp/patients.csv.gz, patient_id: subject_id, column: anchor_year_group}
     description: MIMIC-IV EHR; the root is the version folder holding hosp/ and icu/.
 
+  mimic4_icu:
+    dataset_class: MIMIC4Dataset
+    modality: ehr
+    root_marker: "hosp/admissions.csv*"
+    root_kwarg: ehr_root
+    tables_kwarg: ehr_tables
+    tables: [patients, admissions, icustays, labevents, chartevents, outputevents]
+    description: MIMIC-IV with the ICU and measurement tables the YAIB cohort tasks (and so the survival task) need; the root is the version folder holding hosp/ and icu/.
+
   eicu:
     dataset_class: eICUDataset
     modality: ehr
