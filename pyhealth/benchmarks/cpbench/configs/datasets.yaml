@@ -125,6 +125,27 @@ datasets:
       download: false
       metadata_dir: "{cache_root}/metadata/msd_spleen"
     description: Medical Segmentation Decathlon, spleen CT (3D); the root is Task09_Spleen.
+  support2:
+    dataset_class: Support2Dataset
+    modality: ehr
+    root_marker: support2.csv
+    tables_kwarg: tables
+    tables: [support2]
+    description: SUPPORT2 (seriously ill hospitalised adults, time to death with censoring); the root holds support2.csv with the row-number column named sno.
+
+  gbsg:
+    dataset_class: GBSGDataset
+    modality: ehr
+    root_marker: gbsg.csv
+    description: Rotterdam/GBSG breast cancer trials, recurrence-free survival (the DeepSurv benchmark release); the root holds gbsg.csv made by prepare_gbsg_csv.
+
+  metabric:
+    dataset_class: MetabricDataset
+    modality: ehr
+    root_marker: metabric.csv
+    init_kwargs:
+      download: false
+    description: METABRIC breast cancer cohort, survival; the root holds metabric.csv made by prepare_metabric.
 
   nsrr_shhs:
     dataset_class: NSRRSleepDataset
