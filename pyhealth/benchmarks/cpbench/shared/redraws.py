@@ -93,10 +93,10 @@ def budget_rows(patient_ids, *, seed, index, calibration_patients=None):
     return np.isin(ids, patients[order[:calibration_patients]])
 
 
-SHIFT_KINDS = ("label", "covariate")
+SHIFT_KINDS = ("label", "covariate", "confidence")
 
 
-def shift_rows(labels, embeddings=None, *, kind, strength, seed, index):
+def shift_rows(labels, embeddings=None, *, kind, strength, seed, index, probabilities=None):
     """Rows kept when a held-out pool is thinned toward a shifted distribution.
 
     The shift is exact and known, so what a shift-aware method has to estimate can be
@@ -111,6 +111,9 @@ def shift_rows(labels, embeddings=None, *, kind, strength, seed, index):
     * ``"covariate"``: with ``z`` the embedding's coordinate on its first principal
       direction (standardized, computed from all of the pool's rows), the density of
       ``x`` is multiplied by ``exp(strength * z)``. P(y | x) does not change.
+    * ``"confidence"``: the same tilt along the model's confidence (its largest
+      predicted probability, standardized over the pool), so a negative strength moves
+      the test inputs towards the ones the model is unsure about, where it errs more.
 
     The rows kept depend only on the pool, the strength, ``seed`` and ``index``, never
     on the method that will use them.
@@ -118,6 +121,8 @@ def shift_rows(labels, embeddings=None, *, kind, strength, seed, index):
     Args:
         labels: One class index per row.
         embeddings: One embedding per row (only for ``"covariate"``).
+        probabilities: The model's predicted probabilities per row (only for
+            ``"confidence"``): shape (n,) for the positive class or (n, classes).
         kind: ``"label"`` or ``"covariate"``.
         strength: A real number; its sign gives the direction.
         seed: The repetition's seed.
@@ -152,17 +157,28 @@ def shift_rows(labels, embeddings=None, *, kind, strength, seed, index):
         ratio = np.exp(strength * place)  # target / prior up to one constant
         chance = (ratio / ratio.max())[np.searchsorted(classes, labels)]
     else:
-        points = None if embeddings is None else np.asarray(embeddings, dtype=np.float64)
-        if points is None or points.ndim != 2 or len(points) != len(labels):
-            raise ValueError("a covariate shift needs one embedding per row")
-        centered = points - points.mean(axis=0)
-        _, vectors = np.linalg.eigh(centered.T @ centered)
-        direction = vectors[:, -1]
-        direction = direction * np.sign(direction[np.argmax(np.abs(direction))])
-        score = centered @ direction
+        if kind == "covariate":
+            points = None if embeddings is None else np.asarray(embeddings, dtype=np.float64)
+            if points is None or points.ndim != 2 or len(points) != len(labels):
+                raise ValueError("a covariate shift needs one embedding per row")
+            centered = points - points.mean(axis=0)
+            _, vectors = np.linalg.eigh(centered.T @ centered)
+            direction = vectors[:, -1]
+            direction = direction * np.sign(direction[np.argmax(np.abs(direction))])
+            score = centered @ direction
+        else:
+            chances = None if probabilities is None else np.asarray(probabilities, dtype=np.float64)
+            if chances is None or len(chances) != len(labels) or chances.ndim not in (1, 2):
+                raise ValueError("a confidence shift needs the predicted probabilities of every row")
+            if chances.ndim == 1 or chances.shape[1] == 1:
+                chances = chances.reshape(-1)
+                confidence = np.maximum(chances, 1.0 - chances)
+            else:
+                confidence = chances.max(axis=1)
+            score = confidence - confidence.mean()
         spread = score.std()
         if not spread > 0:
-            raise ValueError("the embeddings have no spread to shift along")
+            raise ValueError("the pool has no spread to shift along")
         tilt = np.exp(strength * (score / spread))
         chance = tilt / tilt.max()
     kept = np.random.default_rng([seed, index, 2]).random(len(labels)) < chance

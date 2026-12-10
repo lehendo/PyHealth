@@ -511,7 +511,7 @@ def _shifted(pool, calibration, test, redraw, seed):
     shift = redraw["test_shift"]
     keep = shift_rows(
         pool["y_true"], pool.get("embed"), kind=shift["kind"], strength=shift["strength"],
-        seed=seed, index=redraw["index"],
+        seed=seed, index=redraw["index"], probabilities=pool.get("y_prob"),
     )
     if shift.get("calibration", "source") == "target":
         if calibration is None:

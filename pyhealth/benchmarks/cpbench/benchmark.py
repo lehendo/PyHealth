@@ -177,13 +177,13 @@ def _validate_protocol(
                 not isinstance(shift, Mapping)
                 or set(shift) - {"kind", "strength", "calibration"}
                 or not {"kind", "strength"} <= set(shift)
-                or shift["kind"] not in ("label", "covariate")
+                or shift["kind"] not in ("label", "covariate", "confidence")
                 or isinstance(shift["strength"], bool)
                 or not isinstance(shift["strength"], (int, float))
                 or shift.get("calibration", "source") not in ("source", "target")
             ):
                 raise ValueError(
-                    "protocol.redraw.test_shift needs kind ('label' or 'covariate'), a numeric "
+                    "protocol.redraw.test_shift needs kind ('label', 'covariate' or 'confidence'), a numeric "
                     "strength and optionally calibration ('source' or 'target')"
                 )
         if redraw.get("calibrate_on", "pool") not in ("source", "pool"):

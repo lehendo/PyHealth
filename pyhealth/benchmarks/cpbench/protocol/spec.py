@@ -317,13 +317,13 @@ def _redraws(raw) -> Optional[RedrawSpec]:
         if (
             not isinstance(item, Mapping)
             or set(item) - {"kind", "strength", "calibration"}
-            or item.get("kind") not in ("label", "covariate")
+            or item.get("kind") not in ("label", "covariate", "confidence")
             or isinstance(item.get("strength"), bool)
             or not isinstance(item.get("strength"), (int, float))
             or item.get("calibration", "source") not in ("source", "target")
         ):
             raise ValueError(
-                "suite redraws: test_shift lists mappings with kind ('label' or 'covariate'), "
+                "suite redraws: test_shift lists mappings with kind ('label', 'covariate' or 'confidence'), "
                 f"a numeric strength and optionally calibration ('source' or 'target'), got {item!r}"
             )
         shifts.append((item["kind"], float(item["strength"]), item.get("calibration", "source")))

@@ -53,6 +53,20 @@ class TestShiftRows(unittest.TestCase):
         positive = shift_rows(labels, points, kind="covariate", strength=1.0, seed=3, index=0)
         self.assertGreater(points[positive, 0].mean(), 0)  # the sign of the direction is fixed
 
+    def test_confidence_shift_moves_towards_the_inputs_the_model_is_sure_or_unsure_about(self):
+        rng = np.random.default_rng(4)
+        p = 1 / (1 + np.exp(-rng.normal(0, 1.5, 200_000)))  # positive-class probabilities
+        labels = (rng.random(len(p)) < p).astype(int)
+        confidence = np.maximum(p, 1 - p)
+        up = shift_rows(labels, kind="confidence", strength=1.0, seed=5, index=0, probabilities=p)
+        down = shift_rows(labels, kind="confidence", strength=-1.0, seed=5, index=0, probabilities=p)
+        self.assertGreater(confidence[up].mean(), confidence.mean() + 0.02)
+        self.assertLess(confidence[down].mean(), confidence.mean() - 0.02)
+        self.assertLess((labels == (p > 0.5))[down].mean(), (labels == (p > 0.5)).mean())  # it errs more there
+        both = np.stack([1 - p, p], axis=1)  # the same shift from (n, classes) probabilities
+        np.testing.assert_array_equal(up, shift_rows(labels, kind="confidence", strength=1.0, seed=5, index=0, probabilities=both))
+        self.assertTrue(shift_rows(labels, kind="confidence", strength=0.0, seed=5, index=0, probabilities=p).all())
+
     def test_strength_zero_keeps_everything_and_the_draw_is_reproducible(self):
         labels = np.arange(1000) % 3
         points = np.random.default_rng(3).normal(size=(1000, 4))
@@ -75,6 +89,9 @@ class TestShiftRows(unittest.TestCase):
             ({"kind": "covariate", "strength": 1}, (labels,)),  # no embeddings
             ({"kind": "covariate", "strength": 1}, (labels, points[:5])),
             ({"kind": "covariate", "strength": 1}, (labels, points)),  # no spread
+            ({"kind": "confidence", "strength": 1}, (labels,)),  # no probabilities
+            ({"kind": "confidence", "strength": 1, "probabilities": np.full(10, 0.7)}, (labels,)),  # no spread
+            ({"kind": "confidence", "strength": 1, "probabilities": np.ones(4)}, (labels,)),
         ):
             with self.subTest(kwargs=kwargs), self.assertRaises(ValueError):
                 shift_rows(*args, seed=0, index=0, **kwargs)
@@ -139,6 +156,15 @@ class TestThroughTheBenchmark(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             result = CPBench().evaluate([item], cache_dir=Path(directory))[item]
         self.assertEqual(result.status, "success", result.metadata)
+
+    def test_a_confidence_shift_runs_from_the_saved_probabilities(self):
+        item = shifted(1, {"kind": "confidence", "strength": -1.0})
+        with tempfile.TemporaryDirectory() as directory:
+            plain = saved(make_evaluation(1), directory)
+            moved = saved(item, directory)
+            result = CPBench().evaluate([item], cache_dir=Path(directory))[item]
+        self.assertEqual(result.status, "success", result.metadata)
+        self.assertLess(len(moved["test"]["y_true"]), len(plain["test"]["y_true"]))
 
     def test_it_needs_cached_outputs(self):
         item = shifted(1, {"kind": "label", "strength": 1.0})
