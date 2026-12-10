@@ -83,6 +83,7 @@ class RedrawSpec:
     calibration_fraction: float = 0.5
     calibration_patients: Tuple[int, ...] = ()
     calibrate_on: Tuple[str, ...] = ()
+    test_shift: Tuple[Tuple[str, float, str], ...] = ()  # (kind, strength, calibration)
 
 
 @dataclass(frozen=True)
@@ -285,7 +286,7 @@ def _tune(raw, where) -> Mapping[str, Any]:
 def _redraws(raw) -> Optional[RedrawSpec]:
     if raw is None:
         return None
-    allowed = {"count", "calibration_fraction", "calibration_patients", "calibrate_on"}
+    allowed = {"count", "calibration_fraction", "calibration_patients", "calibrate_on", "test_shift"}
     _only(raw, allowed, {"count"}, "suite redraws")
     count = raw["count"]
     if isinstance(count, bool) or not isinstance(count, int) or not 1 <= count <= 10_000:
@@ -311,7 +312,23 @@ def _redraws(raw) -> Optional[RedrawSpec]:
             f"suite redraws: calibrate_on must list 'source' and/or 'pool', got {sources!r}"
         )
     _unique(sources, "suite redraws calibrate_on")
-    return RedrawSpec(count, fraction, tuple(budgets), tuple(sources))
+    shifts = []
+    for item in raw.get("test_shift", []):
+        if (
+            not isinstance(item, Mapping)
+            or set(item) - {"kind", "strength", "calibration"}
+            or item.get("kind") not in ("label", "covariate")
+            or isinstance(item.get("strength"), bool)
+            or not isinstance(item.get("strength"), (int, float))
+            or item.get("calibration", "source") not in ("source", "target")
+        ):
+            raise ValueError(
+                "suite redraws: test_shift lists mappings with kind ('label' or 'covariate'), "
+                f"a numeric strength and optionally calibration ('source' or 'target'), got {item!r}"
+            )
+        shifts.append((item["kind"], float(item["strength"]), item.get("calibration", "source")))
+    _unique(shifts, "suite redraws test_shift")
+    return RedrawSpec(count, fraction, tuple(budgets), tuple(sources), tuple(shifts))
 
 
 def load_suite(path: Optional[os.PathLike] = None) -> SuiteSpec:

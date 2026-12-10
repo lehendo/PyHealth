@@ -163,11 +163,13 @@ def expand(
                 takes_alpha = "alpha" in accepted_parameters(method_class)
                 budgets = (suite.redraws and suite.redraws.calibration_patients) or (None,)
                 sources = (suite.redraws and suite.redraws.calibrate_on) or (None,)
-                for alpha, budget, source in (
-                    (a, b, c)
+                shifts = (suite.redraws and suite.redraws.test_shift) or (None,)
+                for alpha, budget, source, shift in (
+                    (a, b, c, t)
                     for a in (suite.alphas if takes_alpha else (None,))
                     for b in budgets
                     for c in sources
+                    for t in shifts
                 ):
                     cell = {
                         "dataset": entry.name,
@@ -181,6 +183,8 @@ def expand(
                         cell["calibration_patients"] = budget
                     if source is not None:
                         cell["calibrate_on"] = source
+                    if shift is not None:
+                        cell["test_shift"] = f"{shift[0]}{shift[1]:+g}/{shift[2]}"
                     draws = (
                         (None,) if suite.redraws is None else range(suite.redraws.count)
                     )
@@ -196,6 +200,11 @@ def expand(
                                     "calibration_fraction": suite.redraws.calibration_fraction,
                                     **({} if budget is None else {"calibration_patients": budget}),
                                     **({} if source is None else {"calibrate_on": source}),
+                                    **(
+                                        {}
+                                        if shift is None
+                                        else {"test_shift": {"kind": shift[0], "strength": shift[1], "calibration": shift[2]}}
+                                    ),
                                 }
                             }
                         )

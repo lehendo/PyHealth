@@ -32,7 +32,7 @@ from .model_outputs import (
     require_model_outputs,
     save_model_predictions,
 )
-from .redraws import budget_rows, calibration_rows
+from .redraws import budget_rows, calibration_rows, shift_rows
 from .sample_attributes import WithSampleAttributes
 
 # --- Evaluation preparation ---
@@ -60,6 +60,8 @@ def prepare_evaluation(
 
     with preserve_rng_state():
         if cache_dir is None:
+            if params["protocol"].get("redraw", {}).get("test_shift"):
+                raise ValueError("a synthetic test shift needs cached model outputs (give a cache directory)")
             return _prepare_model_and_splits(params, required=required)
 
         root = Path(cache_dir) / "cpbench"
@@ -139,6 +141,9 @@ def _prepare_cached(params, required, outputs, root, checkpoint):
         for role in HELD_OUT_ROLES:
             fields.update(requested.pop(role, ()))
         fields.add(BATCH_PREFIX + "patient_id")
+        shift = redraw.get("test_shift")
+        if shift and shift["kind"] == "covariate":
+            fields.add("embed")  # every method must see the same shifted rows
         requested["pool"] = tuple(sorted(fields))
         if redraw.get("calibrate_on") == "source":
             requested["source"] = tuple(sorted(fields | set(requested.get("source", ()))))
@@ -225,6 +230,8 @@ def _prepare_cached(params, required, outputs, root, checkpoint):
         calibration, test = _held_out_rows(
             pool[BATCH_PREFIX + "patient_id"], redraw, params["protocol"].get("seed", 0)
         )
+        if redraw.get("test_shift"):
+            calibration, test = _shifted(pool, calibration, test, redraw, params["protocol"].get("seed", 0))
         predictions["test"] = {name: values[test] for name, values in pool.items()}
         if redraw.get("calibrate_on") == "source":
             pool = predictions.pop("source")
@@ -497,6 +504,21 @@ def _held_out_rows(patient_ids, redraw, seed):
     )
 
     return calibration, test
+
+
+def _shifted(pool, calibration, test, redraw, seed):
+    """Thin the test rows (and with ``calibration: target`` the calibration rows too)."""
+    shift = redraw["test_shift"]
+    keep = shift_rows(
+        pool["y_true"], pool.get("embed"), kind=shift["kind"], strength=shift["strength"],
+        seed=seed, index=redraw["index"],
+    )
+    if shift.get("calibration", "source") == "target":
+        if calibration is None:
+            raise ValueError("calibration 'target' needs calibration from the pool, not from a source part")
+        calibration = calibration & keep
+
+    return calibration, test & keep
 
 
 def _redraw_splits(parts, redraw, seed):
