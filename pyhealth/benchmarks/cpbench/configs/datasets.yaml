@@ -91,6 +91,32 @@ datasets:
       metadata_dir: "{cache_root}/metadata/msd_hippocampus"
     description: Medical Segmentation Decathlon, hippocampus MRI (3D); the root is Task04_Hippocampus.
 
+  rsna_pneumonia:
+    dataset_class: RSNAPneumoniaDataset
+    modality: imaging
+    root_marker: "pneumonia-challenge-annotations-adjudicated*.json"
+    init_kwargs:
+      metadata_dir: "{cache_root}/metadata/rsna_pneumonia"
+    description: RSNA Pneumonia Detection Challenge chest X-rays (DICOM, lung opacity vs not); the root holds the annotation JSON and the image folders.
+
+  msd_prostate:
+    dataset_class: MSDProstateDataset
+    modality: imaging
+    root_marker: dataset.json
+    init_kwargs:
+      download: false
+      metadata_dir: "{cache_root}/metadata/msd_prostate"
+    description: Medical Segmentation Decathlon, prostate MRI (3D); the root is Task05_Prostate.
+
+  msd_spleen:
+    dataset_class: MSDSpleenDataset
+    modality: imaging
+    root_marker: dataset.json
+    init_kwargs:
+      download: false
+      metadata_dir: "{cache_root}/metadata/msd_spleen"
+    description: Medical Segmentation Decathlon, spleen CT (3D); the root is Task09_Spleen.
+
   nsrr_shhs:
     dataset_class: NSRRSleepDataset
     modality: sleep
