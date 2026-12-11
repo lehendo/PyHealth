@@ -25,10 +25,13 @@ from pyhealth.calib.predictionset import (
     ConformalRiskControl,
     CovariateLabel,
     FavMac,
+    FixedTopK,
+    FullSet,
     GroupConditionalConformal,
     LabelShift,
     LearnThenTest,
     NeighborhoodLabel,
+    TrivialRandomized,
 )
 
 from . import (
@@ -52,6 +55,9 @@ ADAPTERS = {
     SCRIB: fixed_calibration,
     NeighborhoodLabel: fixed_calibration,
     LabelShift: fixed_calibration,
+    FullSet: fixed_calibration,
+    FixedTopK: fixed_calibration,
+    TrivialRandomized: fixed_calibration,
     FavMac: favmac,
     ConformalRiskControl: multilabel,
     LearnThenTest: multilabel,

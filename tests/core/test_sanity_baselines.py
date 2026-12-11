@@ -89,3 +89,10 @@ def test_trivial_randomized_rejects_bad_alpha():
 def test_inference_before_calibrate_raises(cls):
     with pytest.raises(RuntimeError):
         cls(_Probs(PROBS), alpha=0.1)(rows=[0])
+
+
+def test_baselines_use_the_fixed_calibration_adapter():
+    from pyhealth.benchmarks.cpbench.adapters import ADAPTERS, fixed_calibration
+
+    for cls in (FullSet, FixedTopK, TrivialRandomized):
+        assert ADAPTERS[cls] is fixed_calibration
