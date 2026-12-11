@@ -32,6 +32,7 @@ from .climb_ecg import (
     read_climb_ecg_splits as read_climb_ecg_splits,
 )
 from .chestxray14_binary_classification import ChestXray14BinaryClassification
+from .cross_site_chestxray import CrossSiteChestXrayBinary
 from .isic2019_classification import (
     ISIC2019Classification as ISIC2019Classification,
 )
