@@ -81,3 +81,31 @@ def test_bad_arguments_raise():
         CrossSiteChestXrayBinary("emphysema")
     with pytest.raises(ValueError):
         CrossSiteChestXrayBinary("effusion", uncertain="maybe")
+
+
+def test_mimic_fraction_keeps_a_stable_share_of_patients():
+    task = CrossSiteChestXrayBinary("effusion", mimic_fraction=0.25)
+    kept = [
+        bool(task(_mimic_with_id(f"mimic_cxr:{i}")))
+        for i in range(4000)
+    ]
+    assert abs(sum(kept) / 4000 - 0.25) < 0.03
+    again = [bool(CrossSiteChestXrayBinary("effusion", mimic_fraction=0.25)(_mimic_with_id(f"mimic_cxr:{i}"))) for i in range(4000)]
+    assert kept == again
+
+
+def test_mimic_fraction_leaves_chestxray14_alone():
+    out = CrossSiteChestXrayBinary("effusion", mimic_fraction=0.01)(_nih([("a.png", "1")]))
+    assert len(out) == 1
+
+
+def test_bad_mimic_fraction_raises():
+    for bad in (0.0, 1.5, -0.1):
+        with pytest.raises(ValueError):
+            CrossSiteChestXrayBinary("effusion", mimic_fraction=bad)
+
+
+def _mimic_with_id(pid):
+    p = _mimic([("d1", "s1", "PA")], [("s1", 1.0)])
+    p.patient_id = pid
+    return p

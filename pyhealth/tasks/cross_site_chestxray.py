@@ -1,5 +1,6 @@
 """One chest X-ray finding as a binary task over ChestX-ray14 and MIMIC-CXR pooled as two sites."""
 
+import hashlib
 from pathlib import Path
 from typing import Any, ClassVar, Dict, List, Optional, Union
 
@@ -52,6 +53,9 @@ class CrossSiteChestXrayBinary(BaseTask):
             frontal views. Defaults to True.
         uncertain: What to do with CheXpert's uncertain label: ``"drop"`` the image
             (default), or count it as ``"positive"`` or ``"negative"``.
+        mimic_fraction: Share of MIMIC-CXR patients kept, chosen by a hash of the patient
+            id, so the same patients are kept on every run and in every process. Defaults
+            to 1.0 (all).
 
     Examples:
         >>> task = CrossSiteChestXrayBinary(disease="effusion")
@@ -69,11 +73,15 @@ class CrossSiteChestXrayBinary(BaseTask):
         images_dir: Optional[Union[str, Path]] = None,
         frontal_only: bool = True,
         uncertain: str = "drop",
+        mimic_fraction: float = 1.0,
     ) -> None:
         if disease not in _CHEXPERT_COLUMN:
             raise ValueError(f"disease must be one of {sorted(_CHEXPERT_COLUMN)}, got {disease!r}")
         if uncertain not in _UNCERTAIN:
             raise ValueError(f"uncertain must be one of {_UNCERTAIN}, got {uncertain!r}")
+        if not 0.0 < float(mimic_fraction) <= 1.0:
+            raise ValueError(f"mimic_fraction must be in (0, 1], got {mimic_fraction}")
+        self.mimic_fraction = float(mimic_fraction)
         self.disease = disease
         self.images_dir = None if images_dir is None else str(images_dir)
         self.frontal_only = bool(frontal_only)
@@ -115,7 +123,16 @@ class CrossSiteChestXrayBinary(BaseTask):
             for row in events.iter_rows(named=True)
         ]
 
+    def _kept(self, patient_id: str) -> bool:
+        """Whether the patient is in the kept share, decided by a hash of its id alone."""
+        if self.mimic_fraction >= 1.0:
+            return True
+        digest = hashlib.sha256(str(patient_id).encode()).digest()
+        return int.from_bytes(digest[:8], "big") / 2**64 < self.mimic_fraction
+
     def _mimic_cxr(self, patient: Patient) -> List[Dict[str, Any]]:
+        if not self._kept(patient.patient_id):
+            return []
         images = patient.get_events(event_type="metadata", return_df=True)
         if images.height == 0:
             return []
