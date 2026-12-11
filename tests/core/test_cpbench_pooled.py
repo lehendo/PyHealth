@@ -110,3 +110,43 @@ class TestSampleFields(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestPooledMemberTables(unittest.TestCase):
+    """A member that fixes its own tables must not be handed any."""
+
+    def test_empty_tables_are_not_forwarded(self):
+        import pyhealth.datasets as datasets
+
+        seen = {}
+
+        class Fixed:
+            def __init__(self, root, cache_dir=None, dev=False, num_workers=1, **kwargs):
+                seen["fixed"] = kwargs
+
+        class Chosen:
+            def __init__(self, root, tables, cache_dir=None, dev=False, num_workers=1, **kwargs):
+                seen["chosen"] = tables
+
+        datasets._FixedSite, datasets._ChosenSite = Fixed, Chosen
+        try:
+            with tempfile.TemporaryDirectory() as cache:
+                try:
+                    PooledDataset(
+                        {"a": {"dataset": "_FixedSite", "root": "/x", "tables": []},
+                         "b": {"dataset": "_ChosenSite", "root": "/y", "tables": ["t1"]}},
+                        cache_dir=cache,
+                    )
+                except Exception:
+                    pass  # the fakes have no events; only the arguments they got matter
+        finally:
+            del datasets._FixedSite, datasets._ChosenSite
+        self.assertEqual(seen.get("fixed"), {})
+        self.assertEqual(seen.get("chosen"), ["t1"])
+
+    def test_the_chest_xray_pair_is_registered(self):
+        spec = get_spec("chestxray14_mimic_cxr", load_specs())
+        self.assertEqual(sorted(spec.pooled), ["chestxray14", "mimic_cxr"])
+        self.assertEqual(spec.pooled["chestxray14"]["tables"], ())
+        self.assertEqual(spec.pooled["mimic_cxr"]["tables"], ("metadata", "chexpert"))
+

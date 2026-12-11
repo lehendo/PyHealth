@@ -76,6 +76,22 @@ datasets:
       download: false
     description: NIH ChestX-ray14; the root holds the label CSV and images/.
 
+  mimic_cxr:
+    dataset_class: MIMIC4CXRDataset
+    modality: imaging
+    root_marker: mimic-cxr-2.0.0-metadata.csv.gz
+    tables_kwarg: tables
+    tables: [metadata, chexpert]
+    description: MIMIC-CXR-JPG labels and metadata (CheXpert labeler); the root holds mimic-cxr-2.0.0-metadata.csv.gz and mimic-cxr-2.0.0-chexpert.csv.gz. The class writes a metadata file into the root, so give a folder of links.
+
+  chestxray14_mimic_cxr:
+    dataset_class: PooledDataset
+    modality: imaging
+    pooled:
+      chestxray14: {dataset: ChestXray14Dataset, tables: []}
+      mimic_cxr: {dataset: MIMIC4CXRDataset, tables: [metadata, chexpert]}
+    description: ChestX-ray14 and MIMIC-CXR read as one dataset, to train on one hospital's images and test on the other's.
+
   covid19cxr:
     dataset_class: COVID19CXRDataset
     modality: imaging
