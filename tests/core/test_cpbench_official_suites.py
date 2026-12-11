@@ -21,7 +21,8 @@ class TestOfficialSuites(unittest.TestCase):
     def test_the_suites_exist(self):
         self.assertEqual(NAMES, [
             "healthcp_ehr_classification", "healthcp_generation", "healthcp_imaging_classification",
-            "healthcp_multilabel", "healthcp_regression", "healthcp_shift_eicu_midwest",
+            "healthcp_multilabel", "healthcp_regression", "healthcp_shift_chestxray14_to_mimic_cxr",
+            "healthcp_shift_eicu_midwest",
             "healthcp_shift_eicu_northeast", "healthcp_shift_eicu_south", "healthcp_shift_eicu_west",
             "healthcp_shift_mimic4_temporal", "healthcp_shift_mimic4_to_eicu", "healthcp_signal_classification",
             "healthcp_sleep_staging",
@@ -55,7 +56,7 @@ class TestOfficialSuites(unittest.TestCase):
     def test_subgroups_are_every_recorded_attribute(self):
         recorded = {
             "mimic4": ["sex", "age_band", "race_ethnicity"], "eicu": ["sex", "age_band", "race_ethnicity"],
-            "ptbxl": ["sex", "age_band"], "chestxray14": ["sex", "age_band"], "tuev": [], "covid19cxr": [], "nsrr_shhs": [], "mimic4_eicu": ["sex", "age_band", "race_ethnicity"],
+            "ptbxl": ["sex", "age_band"], "chestxray14": ["sex", "age_band"], "tuev": [], "covid19cxr": [], "nsrr_shhs": [], "mimic4_eicu": ["sex", "age_band", "race_ethnicity"], "chestxray14_mimic_cxr": [],
         }
         for name in NAMES:
             suite = load_suite(default_suite_path(name))
