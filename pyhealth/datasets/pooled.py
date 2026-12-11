@@ -61,7 +61,11 @@ class PooledDataset(BaseDataset):
         self.sub_datasets = {}
         for site, source in sources.items():
             arguments = {key: value for key, value in source.items() if key != "dataset"}
-            arguments["tables"] = list(arguments.get("tables", []))
+            # a member that fixes its own tables (ChestXray14Dataset) must not be given any
+            if arguments.get("tables"):
+                arguments["tables"] = list(arguments["tables"])
+            else:
+                arguments.pop("tables", None)
             self.sub_datasets[site] = getattr(datasets, source["dataset"])(
                 cache_dir=str(self.cache_dir), dev=dev, num_workers=num_workers, **arguments
             )
