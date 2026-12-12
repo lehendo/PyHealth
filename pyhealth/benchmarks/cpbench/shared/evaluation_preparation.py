@@ -19,7 +19,7 @@ from pyhealth.datasets import (
     get_dataloader,
 )
 from pyhealth.calib.predictioninterval import bootstrap_indices
-from pyhealth.models import BaseModel
+from pyhealth.models import BaseModel, GradientBoostedTreeModel
 from pyhealth.trainer import Trainer
 from pyhealth.utils import preserve_rng_state
 
@@ -687,6 +687,19 @@ def train_model(
     trainer = Trainer(model, device=device, enable_logging=False)
     if train_kwargs.get("monitor") is not None and validation_dataset is None:
         raise ValueError("training monitor requires a separate validation split")
+
+    if isinstance(model, GradientBoostedTreeModel):
+        # Boosted trees are fitted in one call, on an unshuffled loader (early stopping
+        # uses the validation split); the Trainer's gradient loop does not apply to them.
+        # the trees' own randomness follows the run's seed, as every other model's does
+        params = getattr(model, "xgb_params", None)
+        if isinstance(params, dict):
+            params.setdefault("random_state", int(seed))
+        model.fit(
+            get_dataloader(train_dataset, batch_size),
+            None if validation_dataset is None else get_dataloader(validation_dataset, batch_size),
+        )
+        return
 
     train_loader = get_dataloader(train_dataset, batch_size, shuffle=True, seed=seed)
     validation_loader = None
