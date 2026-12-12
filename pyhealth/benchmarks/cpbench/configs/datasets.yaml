@@ -76,6 +76,14 @@ datasets:
       download: false
     description: NIH ChestX-ray14; the root holds the label CSV and images/.
 
+  ehrshot:
+    dataset_class: EHRShotDataset
+    modality: ehr
+    root_marker: data/ehrshot.csv
+    tables_kwarg: tables
+    tables: [ehrshot, splits, guo_los, guo_readmission, guo_icu, new_hypertension, new_hyperlipidemia, lab_anemia]
+    description: Stanford EHRSHOT (OMOP events of 6,739 patients and its benchmark labels); the root is the EHRSHOT_ASSETS folder with data/, splits/ and benchmark/.
+
   covid19cxr:
     dataset_class: COVID19CXRDataset
     modality: imaging

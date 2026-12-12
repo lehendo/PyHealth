@@ -71,7 +71,7 @@ class TestPackagedRegistry(unittest.TestCase):
     def test_expected_datasets_registered(self):
         self.assertEqual(
             set(list_datasets()),
-            {"mimic3", "mimic4", "eicu", "tuev", "tuab", "chestxray14", "ptbxl", "covid19cxr", "msd_hippocampus", "nsrr_shhs", "mimic4_eicu"},
+            {"mimic3", "mimic4", "eicu", "tuev", "tuab", "chestxray14", "ptbxl", "covid19cxr", "msd_hippocampus", "nsrr_shhs", "mimic4_eicu", "ehrshot"},
         )
 
     def test_every_dataset_class_exists_and_accepts_the_kwargs_we_pass(self):
