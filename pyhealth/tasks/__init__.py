@@ -16,6 +16,14 @@ from .seer_temporal_survival import (
     SEERTemporalSurvivalPrediction as SEERTemporalSurvivalPrediction,
 )
 from .benchmark_ehrshot import BenchmarkEHRShot
+from .ehrshot_benchmark_tasks import (
+    EHRShotGuoLOS,
+    EHRShotGuoReadmission,
+    EHRShotGuoICU,
+    EHRShotNewHypertension,
+    EHRShotNewHyperlipidemia,
+    EHRShotLabAnemia,
+)
 from .cancer_survival import CancerMutationBurden, CancerSurvivalPrediction
 from .bmd_hs_disease_classification import BMDHSDiseaseClassification
 from .cardiology_detect import (
