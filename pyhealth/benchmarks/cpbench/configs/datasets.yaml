@@ -101,6 +101,14 @@ datasets:
       mimic_cxr: {dataset: MIMIC4CXRDataset, tables: [metadata, chexpert]}
     description: ChestX-ray14 and MIMIC-CXR read as one dataset, to train on one hospital's images and test on the other's.
 
+  ehrshot:
+    dataset_class: EHRShotDataset
+    modality: ehr
+    root_marker: data/ehrshot.csv
+    tables_kwarg: tables
+    tables: [ehrshot, splits, guo_los, guo_readmission, guo_icu, new_hypertension, new_hyperlipidemia, lab_anemia]
+    description: Stanford EHRSHOT (OMOP events of 6,739 patients and its benchmark labels); the root is the EHRSHOT_ASSETS folder with data/, splits/ and benchmark/.
+
   covid19cxr:
     dataset_class: COVID19CXRDataset
     modality: imaging
