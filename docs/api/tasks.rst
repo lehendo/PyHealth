@@ -312,6 +312,12 @@ Available Tasks
     Sleep Staging v2 <tasks/pyhealth.tasks.sleep_staging_v2>
     SHHS Multimodal Sleep Staging <tasks/pyhealth.tasks.shhs_multimodal_sleep_staging>
     Benchmark EHRShot <tasks/pyhealth.tasks.benchmark_ehrshot>
+    EHRShotGuoLOS <tasks/pyhealth.tasks.EHRShotGuoLOS>
+    EHRShotGuoReadmission <tasks/pyhealth.tasks.EHRShotGuoReadmission>
+    EHRShotGuoICU <tasks/pyhealth.tasks.EHRShotGuoICU>
+    EHRShotNewHypertension <tasks/pyhealth.tasks.EHRShotNewHypertension>
+    EHRShotNewHyperlipidemia <tasks/pyhealth.tasks.EHRShotNewHyperlipidemia>
+    EHRShotLabAnemia <tasks/pyhealth.tasks.EHRShotLabAnemia>
     EHR Text Serialization (LLM encoders) <tasks/pyhealth.tasks.ehr_text_serialization>
     EHR Foundation Model Timelines <tasks/pyhealth.tasks.ehr_foundation_model>
     ED Disposition and Outcomes (MIMIC-IV-ED) <tasks/pyhealth.tasks.ed_disposition_mimic4>
