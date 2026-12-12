@@ -1,5 +1,11 @@
 """Conformal methods for generative models."""
 
+from .factuality import (
+    ConformalFactuality,
+    FixedClaimThreshold,
+    KeepAllClaims,
+    factuality_metrics,
+)
 from .language_modeling import (
     ConformalLanguageModeling,
     GenerationRecord,
@@ -9,6 +15,10 @@ from .language_modeling import (
 )
 
 __all__ = [
+    "ConformalFactuality",
+    "FixedClaimThreshold",
+    "KeepAllClaims",
+    "factuality_metrics",
     "ConformalLanguageModeling",
     "GenerationRecord",
     "jaccard_similarity",
