@@ -71,9 +71,25 @@ class TestPieces(unittest.TestCase):
         # beyond the curve: the line from the origin through (4, F=0.75)
         self.assertAlmostEqual(out[0, 3], 0.9 * 4.0 / 0.75)
 
-    def test_a_flat_curve_or_wrong_grid_is_refused(self):
-        with self.assertRaisesRegex(ValueError, "never drops"):
-            _percentile_times(np.ones((1, 2)), np.array([1.0, 2.0]), np.array([0.5]))
+    def test_a_flat_curve_gets_the_end_of_the_grid(self):
+        grid = np.array([1.0, 2.0, 4.0])
+        levels = np.array([0.25, 0.5, 0.9])
+        out = _percentile_times(np.ones((1, 3)), grid, levels)
+        np.testing.assert_array_equal(out, np.full((1, 3), 4.0))
+
+    def test_a_flat_curve_leaves_every_other_curve_unchanged(self):
+        grid = np.linspace(1.0, 10.0, 10)
+        levels = np.array([0.1, 0.5, 0.9])
+        rng = np.random.default_rng(0)
+        rates = rng.uniform(0.05, 0.6, size=(6, 1))
+        survival = np.exp(-rates * grid[None, :])
+        alone = _percentile_times(survival, grid, levels)
+        mixed = np.concatenate([survival[:3], np.ones((1, 10)), survival[3:]])
+        together = _percentile_times(mixed, grid, levels)
+        np.testing.assert_array_equal(np.delete(together, 3, axis=0), alone)
+        np.testing.assert_array_equal(together[3], np.full(3, grid[-1]))
+
+    def test_a_wrong_grid_is_refused(self):
         with self.assertRaisesRegex(ValueError, "per time_grid"):
             _percentile_times(np.ones((1, 3)), np.array([1.0, 2.0]), np.array([0.5]))
 
