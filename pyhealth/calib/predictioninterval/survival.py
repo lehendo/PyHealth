@@ -183,7 +183,13 @@ class ConformalizedSurvivalDistribution(SetPredictor):
 
 
 def _percentile_times(survival, grid, levels):
-    """First time each predicted event probability reaches each level, (n, levels)."""
+    """First time each predicted event probability reaches each level, (n, levels).
+
+    A curve that never leaves 1 (event probability 0 on the whole grid) has no
+    finite percentile time; its percentile times are the end of the grid. This
+    only changes that degenerate case, which used to raise; every other curve
+    is computed exactly as before.
+    """
     if survival.ndim != 2 or survival.shape[1] != grid.size:
         raise ValueError("y_prob must have one survival probability per time_grid point")
     cdf = np.maximum.accumulate(1.0 - np.clip(survival, 0.0, 1.0), axis=1)
@@ -192,7 +198,8 @@ def _percentile_times(survival, grid, levels):
     for i, row in enumerate(cdf):
         values, first = np.unique(np.concatenate([[0.0], row]), return_index=True)
         if not values[-1] > 0:
-            raise ValueError("a predicted survival curve never drops below 1")
+            out[i] = times[-1]
+            continue
         out[i] = PchipInterpolator(values, times[first])(np.minimum(levels, values[-1]))
         beyond = levels > values[-1]
         out[i, beyond] = levels[beyond] * grid[-1] / values[-1]
