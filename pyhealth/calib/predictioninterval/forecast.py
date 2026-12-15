@@ -17,6 +17,12 @@ A forecast window gives ``horizon x channels`` numbers, each with its own error.
   direction that corrects the observed miscoverage, and the width is the calibration quantile at the moving level. It tracks a changing
   error distribution; its guarantee is on the long-run miscoverage frequency.
 
+Two baselines carry no coverage guarantee and show what the conformal correction buys:
+
+* ``"gaussian"``: ``forecast + mean error +/- z * std`` per step and channel, with ``z`` the ``1 - alpha / 2`` normal quantile of the calibration
+  errors (right only if the errors are Gaussian).
+* ``"uncorrected"``: as ``"step"`` with the plain empirical ``1 - alpha`` quantile of the absolute errors, without the ``(n + 1)`` rank correction.
+
 Split conformal prediction: Vovk et al. 2005; Lei, G'Sell, Rinaldo, Tibshirani and Wasserman, "Distribution-free predictive inference for
 regression", JASA 2018. Multi-step coverage of a window: joint calibration on the maximum error, as in the conformal treatment of
 multi-output regression of Messoudi, Destercke and Rousseau, "Copula-based conformal prediction for multi-target regression", 2021
@@ -29,7 +35,7 @@ import numpy as np
 
 __all__ = ["ConformalForecastIntervals", "MODES", "conformal_quantile"]
 
-MODES = ("step", "joint", "normalized", "aci")
+MODES = ("step", "joint", "normalized", "aci", "gaussian", "uncorrected")
 
 
 def conformal_quantile(scores, alpha, axis=0):
@@ -55,7 +61,7 @@ class ConformalForecastIntervals:
 
     Args:
         alpha: Target miscoverage in (0, 1).
-        mode: ``"step"``, ``"joint"``, ``"normalized"`` or ``"aci"``.
+        mode: ``"step"``, ``"joint"``, ``"normalized"``, ``"aci"``, or the non-conformal baselines ``"gaussian"`` and ``"uncorrected"``.
         gamma: Step size of ``"aci"``. Default 0.005.
         scale_floor: Smallest context standard deviation used by ``"normalized"``. Default 1e-3.
 
@@ -106,7 +112,20 @@ class ConformalForecastIntervals:
         if self.mode == "normalized":
             errors = errors / self._scale(context)
         self.errors = errors
-        if self.mode == "joint":
+        self.bias = np.zeros(errors.shape[1:])
+        if self.mode == "gaussian":
+            from scipy.stats import norm
+
+            signed = np.where(np.isfinite(truth - forecast), truth - forecast, np.nan)
+            count = np.sum(np.isfinite(signed), axis=0)
+            self.bias = np.where(count > 0, np.nanmean(signed, axis=0), 0.0)
+            spread = np.where(count > 1, np.nanstd(signed, axis=0, ddof=1), 0.0)
+            self.width = float(norm.ppf(1.0 - self.alpha / 2.0)) * spread
+        elif self.mode == "uncorrected":
+            self.width = np.stack(
+                [[float(np.nanquantile(errors[:, h, c], 1.0 - self.alpha)) if np.isfinite(errors[:, h, c]).any() else 0.0 for c in range(errors.shape[2])] for h in range(errors.shape[1])]
+            )
+        elif self.mode == "joint":
             worst = np.nanmax(errors.reshape(len(errors), -1), axis=1)
             self.width = conformal_quantile(worst[np.isfinite(worst)], self.alpha)
         else:
@@ -127,13 +146,14 @@ class ConformalForecastIntervals:
             raise ValueError("forecast must have shape [windows, horizon, channels] like the calibration data")
         if self.mode == "joint":
             half = np.full(forecast.shape, self.width)
-        elif self.mode == "step":
+        elif self.mode in ("step", "gaussian", "uncorrected"):
             half = np.broadcast_to(self.width[None], forecast.shape)
         elif self.mode == "normalized":
             half = self.width[None] * self._scale(context)
         else:
             half = self._aci(forecast, truth)
-        return forecast - half, forecast + half
+        centre = forecast + self.bias[None] if self.mode == "gaussian" else forecast
+        return centre - half, centre + half
 
     def _aci(self, forecast, truth):
         if truth is None:

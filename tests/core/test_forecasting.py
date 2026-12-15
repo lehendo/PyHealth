@@ -307,3 +307,29 @@ def test_cached_forecast_predictions_merge_with_new_outputs_when_targets_have_ga
     other = {"y_true": truth + 1.0, _SH: np.array(["a", "b"])}
     with pytest.raises(ValueError, match="different sample ordering"):
         _merge_model_predictions(cached, other)
+
+
+def test_gaussian_and_uncorrected_baselines_by_hand():
+    forecast = np.zeros((5, 2, 1))
+    truth = np.array([1.0, -1.0, 2.0, 0.0, 3.0]).reshape(5, 1, 1).repeat(2, axis=1)
+    gaussian = ConformalForecastIntervals(alpha=0.1, mode="gaussian").calibrate(forecast, truth)
+    from scipy.stats import norm
+
+    signed = truth[:, 0, 0]
+    assert gaussian.bias[0, 0] == pytest.approx(signed.mean())
+    assert gaussian.width[0, 0] == pytest.approx(norm.ppf(0.95) * signed.std(ddof=1))
+    lower, upper = gaussian.intervals(np.zeros((1, 2, 1)))
+    assert (lower + upper)[0, 0, 0] / 2 == pytest.approx(signed.mean())
+    plain = ConformalForecastIntervals(alpha=0.2, mode="uncorrected").calibrate(forecast, truth)
+    assert plain.width[0, 0] == pytest.approx(np.quantile(np.abs(signed), 0.8))
+    conformal = ConformalForecastIntervals(alpha=0.2, mode="step").calibrate(forecast, truth)
+    assert plain.width[0, 0] <= conformal.width[0, 0] + 1e-12
+
+
+def test_gaussian_baseline_ignores_unobserved_targets():
+    forecast = np.zeros((6, 1, 1))
+    truth = np.array([1.0, np.nan, 2.0, -1.0, np.nan, 0.5]).reshape(6, 1, 1)
+    model = ConformalForecastIntervals(alpha=0.1, mode="gaussian").calibrate(forecast, truth)
+    observed = truth[np.isfinite(truth)]
+    assert model.bias[0, 0] == pytest.approx(observed.mean())
+    assert np.isfinite(model.width).all()
