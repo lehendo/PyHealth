@@ -59,7 +59,7 @@ routes each feature type automatically.
      - Requires ``StageNetProcessor`` or ``StageNetTensorProcessor`` in the task schema
    * - :doc:`models/pyhealth.models.UNet`
      - Your task is pixel/voxel-level segmentation with an image and a mask
-     - ``UNet2D``/``UNet3D``; pair with ``PatchDataset``, ``PatchSampler`` and Dice/IoU metrics
+     - ``UNet2D``/``UNet3D``/``SegResNet``; pair with ``PatchDataset``, ``PatchSampler`` and Dice/IoU metrics
    * - :doc:`models/pyhealth.models.GNN`
      - Features include graph-structured data
      - Works with ``GraphProcessor``; see :doc:`graph` for setup

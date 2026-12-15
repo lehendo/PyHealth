@@ -23,6 +23,7 @@ from .bitenet import (
     BiteNetTemporalEncoding as BiteNetTemporalEncoding,
 )
 from .neural_fine_gray import NeuralFineGray as NeuralFineGray
+from .segresnet import SegResNet as SegResNet
 from .unet import (
     DiceLoss as DiceLoss,
     SegmentationLoss as SegmentationLoss,
