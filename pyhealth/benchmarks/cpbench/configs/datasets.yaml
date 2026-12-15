@@ -271,7 +271,7 @@ datasets:
     init_kwargs:
       download: false
       metadata_dir: "{cache_root}/metadata/msd_braintumour"
-    description: Medical Segmentation Decathlon, brain MRI (four sequences: FLAIR, T1w, T1gd, T2w) with edema, non-enhancing and enhancing tumour masks (3D); the root is Task01_BrainTumour.
+    description: Medical Segmentation Decathlon, brain MRI (four sequences FLAIR, T1w, T1gd and T2w) with edema, non-enhancing and enhancing tumour masks (3D); the root is Task01_BrainTumour.
 
   msd_heart:
     dataset_class: MSDHeartDataset
