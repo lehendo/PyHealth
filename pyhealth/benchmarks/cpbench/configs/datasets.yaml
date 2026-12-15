@@ -263,3 +263,48 @@ datasets:
     modality: ehr_timeseries
     root_marker: Outcomes-a.txt
     description: PhysioNet/Computing in Cardiology Challenge 2012 (12,000 ICU stays, 37 irregularly sampled vital signs and labs over 48 hours); the root holds set-a, set-b, set-c and the Outcomes files, and receives the dataset's index tables.
+
+  msd_braintumour:
+    dataset_class: MSDBrainTumourDataset
+    modality: imaging
+    root_marker: dataset.json
+    init_kwargs:
+      download: false
+      metadata_dir: "{cache_root}/metadata/msd_braintumour"
+    description: Medical Segmentation Decathlon, brain MRI (four sequences: FLAIR, T1w, T1gd, T2w) with edema, non-enhancing and enhancing tumour masks (3D); the root is Task01_BrainTumour.
+
+  msd_heart:
+    dataset_class: MSDHeartDataset
+    modality: imaging
+    root_marker: dataset.json
+    init_kwargs:
+      download: false
+      metadata_dir: "{cache_root}/metadata/msd_heart"
+    description: Medical Segmentation Decathlon, cardiac MRI with a left atrium mask (3D); the root is Task02_Heart.
+
+  msd_liver:
+    dataset_class: MSDLiverDataset
+    modality: imaging
+    root_marker: dataset.json
+    init_kwargs:
+      download: false
+      metadata_dir: "{cache_root}/metadata/msd_liver"
+    description: Medical Segmentation Decathlon, abdominal CT with liver and tumour masks (3D); the root is Task03_Liver.
+
+  msd_lung:
+    dataset_class: MSDLungDataset
+    modality: imaging
+    root_marker: dataset.json
+    init_kwargs:
+      download: false
+      metadata_dir: "{cache_root}/metadata/msd_lung"
+    description: Medical Segmentation Decathlon, chest CT with a lung tumour mask (3D); the root is Task06_Lung.
+
+  msd_pancreas:
+    dataset_class: MSDPancreasDataset
+    modality: imaging
+    root_marker: dataset.json
+    init_kwargs:
+      download: false
+      metadata_dir: "{cache_root}/metadata/msd_pancreas"
+    description: Medical Segmentation Decathlon, abdominal CT with pancreas and tumour masks (3D); the root is Task07_Pancreas.
