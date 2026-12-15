@@ -11,6 +11,7 @@ from pyhealth.calib.predictionset.group_conditional import GroupConditionalConfo
 from pyhealth.calib.predictionset.label import LABEL
 from pyhealth.calib.predictionset.label_shift import LabelShift, bbse, em
 from pyhealth.calib.predictionset.ltt import LearnThenTest
+from pyhealth.calib.predictionset.ordinal import OrdinalAPS
 from pyhealth.calib.predictionset.rc3p import RC3P
 from pyhealth.calib.predictionset.sanity import (
     FixedThreshold,
