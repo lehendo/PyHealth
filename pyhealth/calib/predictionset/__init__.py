@@ -11,7 +11,12 @@ from pyhealth.calib.predictionset.label import LABEL
 from pyhealth.calib.predictionset.label_shift import LabelShift, bbse, em
 from pyhealth.calib.predictionset.ltt import LearnThenTest
 from pyhealth.calib.predictionset.rc3p import RC3P
-from pyhealth.calib.predictionset.sanity import FixedTopK, FullSet, TrivialRandomized
+from pyhealth.calib.predictionset.sanity import (
+    FixedThreshold,
+    FixedTopK,
+    FullSet,
+    TrivialRandomized,
+)
 from pyhealth.calib.predictionset.scrib import SCRIB
 
 __all__ = [
@@ -24,6 +29,7 @@ __all__ = [
     "ConformalRiskControl",
     "CovariateLabel",
     "FavMac",
+    "FixedThreshold",
     "FixedTopK",
     "FullSet",
     "GroupConditionalConformal",

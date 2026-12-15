@@ -15,10 +15,11 @@ import numpy as np
 import torch
 
 from pyhealth.calib.base_classes import SetPredictor
+from pyhealth.calib.predictionset.crc import LOSSES, SEGMENTATION_MODES, _foreground
 from pyhealth.calib.randomness import RowStream
 from pyhealth.models import BaseModel
 
-__all__ = ["FullSet", "FixedTopK", "TrivialRandomized"]
+__all__ = ["FullSet", "FixedTopK", "TrivialRandomized", "FixedThreshold"]
 
 
 class _Reference(SetPredictor):
@@ -154,4 +155,78 @@ class TrivialRandomized(_Reference):
         u = self.rng.draw(n, 1, "inf")[:, 0]
         keep = torch.as_tensor(u < 1.0 - self.alpha, device=y_prob.device)
         pred["y_predset"] = keep[:, None].expand_as(y_prob).clone()
+        return pred
+
+
+class FixedThreshold(SetPredictor):
+    """No-guarantee reference for multilabel and segmentation models.
+
+    The counterpart of what conformal risk control calibrates: keep every label (or
+    every foreground pixel) whose probability is at least a *fixed* threshold,
+    ``0.5`` by default, and never look at the calibration data. Its risk is whatever
+    the model happens to give, so it shows what the guarantee of
+    :class:`~pyhealth.calib.predictionset.ConformalRiskControl` buys at a target
+    ``alpha``. It exposes the same attributes as that class (``t``, ``loss``,
+    ``target_class``, ``ignore_index``), so the multilabel and segmentation
+    benchmark adapters score it unchanged.
+
+    Args:
+        model: A trained multilabel or segmentation model.
+        alpha: Accepted so it can sit beside calibrated methods; it is not used.
+        threshold: Probability a label needs to be kept, in ``[0, 1]``.
+        loss: ``"fnr"`` or ``"miscoverage"``: the risk the adapter reports.
+        target_class: Segmentation only: the class to protect. Default: every
+            class but 0 (the background).
+        ignore_index: Segmentation only: mask value that is never foreground.
+
+    Examples:
+        >>> predictor = FixedThreshold(model, alpha=0.1)  # doctest: +SKIP
+        >>> predictor.calibrate(cal_dataset)  # doctest: +SKIP
+    """
+
+    def __init__(
+        self,
+        model: BaseModel,
+        alpha: float | None = None,
+        threshold: float = 0.5,
+        loss: str = "fnr",
+        target_class: int | None = None,
+        ignore_index: int | None = 255,
+        **kwargs,
+    ) -> None:
+        super().__init__(model, **kwargs)
+        if model.mode != "multilabel" and model.mode not in SEGMENTATION_MODES:
+            raise NotImplementedError("FixedThreshold supports multilabel and segmentation models")
+        if model.mode == "multilabel" and target_class is not None:
+            raise ValueError("target_class applies to segmentation models")
+        if not 0.0 <= float(threshold) <= 1.0:
+            raise ValueError(f"threshold must be in [0, 1], got {threshold}")
+        if loss not in LOSSES:
+            raise ValueError(f"loss must be one of {LOSSES}, got {loss!r}")
+        for param in self.model.parameters():
+            param.requires_grad = False
+        self.model.eval()
+        self.device = getattr(model, "device", torch.device("cpu"))
+        self.alpha = None if alpha is None else float(alpha)
+        self.threshold = float(threshold)
+        self.loss = loss
+        self.target_class = target_class
+        self.ignore_index = ignore_index
+        self.segmentation = model.mode in SEGMENTATION_MODES
+        self.t = None
+
+    def calibrate(self, cal_dataset=None, **kwargs) -> None:
+        """Nothing is fitted; the call fixes the threshold."""
+        self.t = torch.tensor(self.threshold, device=self.device, dtype=torch.float64)
+
+    def forward(self, **kwargs) -> dict[str, torch.Tensor]:
+        """Forward propagation, adding ``y_predset`` (labels, or foreground masks)."""
+        if self.t is None:
+            raise RuntimeError("Model must be calibrated before inference. Call calibrate() first.")
+        pred = self.model(**kwargs)
+        if self.segmentation:
+            probability, _ = _foreground(pred["y_prob"], None, self.target_class, self.ignore_index)
+        else:
+            probability = pred["y_prob"].double()
+        pred["y_predset"] = probability >= self.t
         return pred
