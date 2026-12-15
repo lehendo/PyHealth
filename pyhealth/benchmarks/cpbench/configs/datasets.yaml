@@ -115,6 +115,12 @@ datasets:
     root_marker: COVID.metadata.xlsx
     description: COVID-19 Radiography Database (chest X-rays, four classes); the root holds the metadata xlsx files and one folder per class.
 
+  isic2019:
+    dataset_class: ISIC2019Dataset
+    modality: imaging
+    root_marker: ISIC_2019_Training_GroundTruth.csv
+    description: ISIC 2019 dermoscopy training images (25,331, eight diagnoses); the root holds the ground-truth and metadata CSVs and the ISIC_2019_Training_Input folder.
+
   msd_hippocampus:
     dataset_class: MSDHippocampusDataset
     modality: imaging

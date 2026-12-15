@@ -493,3 +493,23 @@ from .temporal_outcome_prediction_mimic4 import (
 from .diffmv_eicu import DiffmvLengthOfStayEICU as DiffmvLengthOfStayEICU
 from .icu_readmission import ICUReadmissionMIMIC3 as ICUReadmissionMIMIC3
 from .keep import build_keep_omop_ancestor_rollup as build_keep_omop_ancestor_rollup
+from .novelty import (  # noqa: E402  one task per held-out class, for outlier detection
+    COVID19CXRClassificationNovelCOVID,
+    COVID19CXRClassificationNovelLungOpacity,
+    COVID19CXRClassificationNovelNormal,
+    COVID19CXRClassificationNovelViralPneumonia,
+    ISIC2019ClassificationNovelMEL,
+    ISIC2019ClassificationNovelNV,
+    ISIC2019ClassificationNovelBCC,
+    ISIC2019ClassificationNovelAK,
+    ISIC2019ClassificationNovelBKL,
+    ISIC2019ClassificationNovelDF,
+    ISIC2019ClassificationNovelVASC,
+    ISIC2019ClassificationNovelSCC,
+    EEGEventsTUEVNovelSPSW,
+    EEGEventsTUEVNovelGPED,
+    EEGEventsTUEVNovelPLED,
+    EEGEventsTUEVNovelEYEM,
+    EEGEventsTUEVNovelARTF,
+    EEGEventsTUEVNovelBCKG,
+)
