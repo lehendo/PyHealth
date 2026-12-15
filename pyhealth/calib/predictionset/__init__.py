@@ -2,6 +2,7 @@
 
 from pyhealth.calib.predictionset.aci import AdaptiveConformalInference
 from pyhealth.calib.predictionset.base_conformal import BaseConformal
+from pyhealth.calib.predictionset.calibrated_mass import CalibratedMassSet
 from pyhealth.calib.predictionset.cluster import ClusterLabel, NeighborhoodLabel
 from pyhealth.calib.predictionset.covariate import CovariateLabel
 from pyhealth.calib.predictionset.crc import ConformalRiskControl
@@ -20,6 +21,7 @@ from pyhealth.calib.predictionset.sanity import (
 from pyhealth.calib.predictionset.scrib import SCRIB
 
 __all__ = [
+    "CalibratedMassSet",
     "AdaptiveConformalInference",
     "LABEL",
     "RC3P",
