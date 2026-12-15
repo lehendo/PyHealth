@@ -16,6 +16,7 @@ from pyhealth.calib.predictioninterval import (
     NormalizedResidualRegressor,
     SplitConformalRegressor,
 )
+from pyhealth.calib.outlier import ConformalOutlierDetector
 from pyhealth.calib.predictionset import (
     LABEL,
     RC3P,
@@ -38,6 +39,7 @@ from pyhealth.calib.predictionset import (
 )
 
 from . import (
+    anomaly,
     cluster_label,
     covariate_label,
     enbpi,
@@ -52,6 +54,7 @@ from . import (
 )
 
 ADAPTERS = {
+    ConformalOutlierDetector: anomaly,
     BaseConformal: fixed_calibration,
     LABEL: fixed_calibration,
     RC3P: fixed_calibration,
