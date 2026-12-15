@@ -39,3 +39,9 @@ DRCOSARC
    :members:
    :show-inheritance:
 
+GeneralCensoringCSA
+-------------------
+
+.. autoclass:: pyhealth.calib.predictioninterval.GeneralCensoringCSA
+   :members:
+   :show-inheritance:

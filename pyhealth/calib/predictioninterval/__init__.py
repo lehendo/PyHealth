@@ -25,6 +25,7 @@ from pyhealth.calib.utils import prepare_numpy_dataset
 from pyhealth.models import BaseModel
 
 from .drcosarc import DRCOSARC
+from .general_censoring import GeneralCensoringCSA
 from .survival import ConformalizedSurvivalDistribution
 
 __all__ = [
@@ -33,6 +34,7 @@ __all__ = [
     "ConformalizedQuantileRegressor",
     "ConformalizedSurvivalDistribution",
     "DRCOSARC",
+    "GeneralCensoringCSA",
 ]
 
 
