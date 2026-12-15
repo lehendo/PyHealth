@@ -26,7 +26,7 @@ from pyhealth.benchmarks.cpbench.shared.model_outputs import (
     collect_model_predictions,
     save_predictions,
 )
-from pyhealth.calib.predictionset import LabelShift, NeighborhoodLabel
+from pyhealth.calib.predictionset import RLCP, LabelShift, NeighborhoodLabel
 from pyhealth.calib.utils import binary_to_two_columns
 
 
@@ -40,7 +40,7 @@ def required_model_outputs(evaluation):
         True
     """
     fields = {"calibration": ("y_prob",), "test": ("y_prob",)}
-    if evaluation.params["method"]["class"] is NeighborhoodLabel:
+    if evaluation.params["method"]["class"] in (NeighborhoodLabel, RLCP):
         fields["test"] += ("embed",)
         calibration = (
             evaluation.params["method"].get("options", {}).get("calibration_kwargs", {})
