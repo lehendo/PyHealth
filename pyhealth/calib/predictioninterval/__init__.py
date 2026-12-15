@@ -32,6 +32,8 @@ from .enbpi import EnbPI, bootstrap_indices
 from .forecast import ConformalForecastIntervals
 
 __all__ = [
+    "GaussianResidualInterval",
+    "UncorrectedResidualQuantile",
     "ConformalForecastIntervals",
     "SplitConformalRegressor",
     "NormalizedResidualRegressor",
@@ -275,3 +277,6 @@ class ConformalizedQuantileRegressor(_IntervalPredictor):
     def _interval(self, prediction, embeddings):
         low, high = self._band(embeddings)
         return low - self.q, high + self.q
+
+
+from .baselines import GaussianResidualInterval, UncorrectedResidualQuantile  # noqa: E402  (they subclass _IntervalPredictor)

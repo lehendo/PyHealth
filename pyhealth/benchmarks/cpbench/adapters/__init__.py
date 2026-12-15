@@ -8,6 +8,8 @@ from pyhealth.benchmarks.cpbench.shared.subgroups import run_with_subgroups
 from pyhealth.benchmarks.cpbench.shared.worst_slab import run_with_worst_slab
 from pyhealth.calib.generation import ConformalLanguageModeling
 from pyhealth.calib.predictioninterval import (
+    GaussianResidualInterval,
+    UncorrectedResidualQuantile,
     ConformalForecastIntervals,
     ConformalizedQuantileRegressor,
     ConformalizedSurvivalDistribution,
@@ -78,6 +80,8 @@ ADAPTERS = {
     LearnThenTestDDI: multilabel,
     AdaptiveConformalInference: online,
     SplitConformalRegressor: regression,
+    GaussianResidualInterval: regression,
+    UncorrectedResidualQuantile: regression,
     NormalizedResidualRegressor: regression,
     ConformalizedQuantileRegressor: regression,
     ConformalizedSurvivalDistribution: survival,
