@@ -158,6 +158,7 @@ def test_deephit_ranking_term_prefers_the_right_ordering():
         for p in model.parameters():
             torch.nn.init.zeros_(p)
         with torch.no_grad():
+            model.input_norm.weight.fill_(1.0)             # the zeroed input scaling would hide the feature
             model.head.weight[0, 0] = sign * 5.0           # feature 1.0 moves probability mass into the first interval or away from it
         losses[sign] = float(model(**batch)["loss"])
     assert losses[-1.0] != losses[1.0]                     # the ranking loss reacts to the ordering of the predicted incidences

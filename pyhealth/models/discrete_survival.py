@@ -22,7 +22,8 @@ the benchmark (CSD, DR-COSARC, the general-censoring calibrations) runs on them 
     averaged over the batch, ``F`` being the predicted cumulative incidence. The paper's hyper-parameters are ``alpha`` and
     ``sigma``; the defaults here are 0.2 and 0.1.
 
-The survival curve on ``time_grid`` interpolates the cumulative hazard linearly between the cuts (starting from 0 at time 0
+The inputs are standardised by a batch-normalisation layer (statistics from the training batches), so raw clinical covariates can be
+given as they are. The survival curve on ``time_grid`` interpolates the cumulative hazard linearly between the cuts (starting from 0 at time 0
 and ending flat after the last cut), so it is continuous and non-increasing.
 """
 
@@ -116,6 +117,7 @@ class _DiscreteSurvival(BaseModel):
         time_grid = torch.as_tensor(time_grid, dtype=torch.float32).reshape(-1)
         _validate_positive_time(time_grid)
         self.register_buffer("time_grid", time_grid)
+        self.input_norm = nn.BatchNorm1d(self.input_dim)      # standardises the features with training-batch statistics
         layers, width = [], self.input_dim
         for hidden in hidden_dims:
             layers += [nn.Linear(width, int(hidden)), nn.BatchNorm1d(int(hidden)), nn.ReLU(), nn.Dropout(float(dropout))]
@@ -184,7 +186,7 @@ class LogisticHazard(_DiscreteSurvival):
     def forward(self, **kwargs) -> dict[str, Tensor]:
         """Returns ``loss``, ``logit`` (interval hazard logits), ``y_prob`` (survival on ``time_grid``) and ``y_true``."""
         features, duration, event = self._tensors(kwargs)
-        logit = self.head(self.body(features))
+        logit = self.head(self.body(self.input_norm(features)))
         log_survive = F.logsigmoid(-logit)                # log(1 - h_k)
         log_event = F.logsigmoid(logit)                   # log h_k
         interval = self._interval(duration)
@@ -222,7 +224,7 @@ class DeepHitSingleRisk(_DiscreteSurvival):
     def forward(self, **kwargs) -> dict[str, Tensor]:
         """Returns ``loss``, ``logit`` (log of the outcome probabilities), ``y_prob`` and ``y_true``."""
         features, duration, event = self._tensors(kwargs)
-        logit = self.head(self.body(features))                       # K intervals + survival beyond the last cut
+        logit = self.head(self.body(self.input_norm(features)))                       # K intervals + survival beyond the last cut
         log_pmf = F.log_softmax(logit, dim=1)
         pmf = log_pmf.exp()
         cif = torch.cumsum(pmf[:, : self.num_cuts], dim=1)           # P(event by the end of interval k)
