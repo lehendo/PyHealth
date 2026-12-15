@@ -121,6 +121,33 @@ datasets:
     root_marker: ISIC_2019_Training_GroundTruth.csv
     description: ISIC 2019 dermoscopy training images (25,331, eight diagnoses); the root holds the ground-truth and metadata CSVs and the ISIC_2019_Training_Input folder.
 
+  sleepedf:
+    dataset_class: SleepEDFDataset
+    modality: eeg
+    root_marker: SC-subjects.xls
+    num_workers: 8
+    description: Sleep-EDF Database Expanded (cassette study, 153 whole-night polysomnograms of healthy and mildly impaired sleepers); the root is the version folder with SC-subjects.xls and the edf files.
+
+  isruc:
+    dataset_class: ISRUCDataset
+    modality: eeg
+    root_marker: "1"
+    num_workers: 8
+    description: ISRUC-Sleep subgroup I (100 subjects with sleep disorders, scored by two experts); the root holds one folder per subject.
+
+  chbmit:
+    dataset_class: CHBMITDataset
+    modality: eeg
+    root_marker: chb01
+    num_workers: 8
+    description: CHB-MIT Scalp EEG Database (24 cases of paediatric epilepsy, 686 recordings with seizure annotations); the root holds the chb01 to chb24 folders.
+
+  medical_transcriptions:
+    dataset_class: MedicalTranscriptionsDataset
+    modality: text
+    root_marker: mtsamples.csv
+    description: MTSamples medical transcriptions (4,999 transcribed reports, 40 medical specialties); the root holds mtsamples.csv.
+
   msd_hippocampus:
     dataset_class: MSDHippocampusDataset
     modality: imaging
