@@ -16,6 +16,10 @@ the native ones.
   SSCV). The paper leaves the size groups open; here each size is its own group up to
   10 classes, and larger problems use 0-1, 2-3, 4-10, 11-100 and above 100.
 
+- ``contiguous_rate`` and ``mean_set_span``: for ordered classes (severity grades), the share of
+  non-empty sets that are one unbroken run of classes, and the mean length from the lowest to
+  the highest class in a set, empty sets left out.
+
 A metric that is undefined (no singletons, or no target ``alpha``) is NaN.
 """
 
@@ -29,6 +33,8 @@ SET_METRICS = (
     "worst_class_coverage",
     "class_coverage_gap",
     "size_stratified_coverage_violation",
+    "contiguous_rate",
+    "mean_set_span",
 )
 
 _LARGE_STRATA = ((0, 1), (2, 3), (4, 10), (11, 100), (101, None))
@@ -70,6 +76,12 @@ def set_metrics(y_true, y_predset, names, alpha=None):
     sizes = sets.sum(axis=1)
     covered = sets[np.arange(len(truth)), truth]
     single = sizes == 1
+    nonempty = sizes > 0
+    positions = np.arange(n_classes)[None, :]
+    first = np.where(sets, positions, n_classes).min(axis=1)
+    last = np.where(sets, positions, -1).max(axis=1)
+    span = np.where(nonempty, last - first + 1, 0)
+    contiguous = (span == sizes)[nonempty]
 
     targets = None
     if alpha is not None:
@@ -103,6 +115,8 @@ def set_metrics(y_true, y_predset, names, alpha=None):
         if targets is None
         else np.mean(np.abs(per_class - targets[classes])),
         "size_stratified_coverage_violation": violation,
+        "contiguous_rate": lambda: contiguous.mean() if nonempty.any() else np.nan,
+        "mean_set_span": lambda: span[nonempty].mean() if nonempty.any() else np.nan,
     }
 
     return {name: float(values[name]()) for name in names}

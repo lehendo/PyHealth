@@ -34,6 +34,7 @@ from pyhealth.calib.predictionset import (
     LabelShift,
     LearnThenTest,
     LearnThenTestDDI,
+    OrdinalAPS,
     NeighborhoodLabel,
     TrivialRandomized,
 )
@@ -62,6 +63,7 @@ ADAPTERS = {
     FullSet: fixed_calibration,
     CalibratedMassSet: fixed_calibration,
     FixedTopK: fixed_calibration,
+    OrdinalAPS: fixed_calibration,
     TrivialRandomized: fixed_calibration,
     FavMac: favmac,
     ConformalRiskControl: multilabel,
