@@ -126,3 +126,30 @@ def test_the_loaders_check_their_arguments(tmp_path):
 
 def test_rotterdam_loader_exists_for_the_registry():
     assert RotterdamDataset.__name__ == "RotterdamDataset"
+
+
+def _tcga_patient(**row):
+    import types
+
+    event = types.SimpleNamespace(attr_dict=row)
+    return types.SimpleNamespace(patient_id="TCGA-XX-0001", get_events=lambda table: [event])
+
+
+def test_tcga_embedding_duration_in_years_and_event():
+    import json
+
+    from pyhealth.tasks import SurvivalTimeToEventTCGA
+
+    (sample,) = SurvivalTimeToEventTCGA()(_tcga_patient(cohort="TCGA-BRCA", duration="730.5", event="1", embedding=json.dumps([0.5] * 256)))
+    assert len(sample["features"]) == 256
+    assert abs(sample["duration"][0] - 2.0) < 1e-3
+    assert sample["event"] == [1.0] and sample["cohort"] == "TCGA-BRCA"
+
+
+def test_tcga_missing_or_broken_records_are_left_out():
+    from pyhealth.tasks import SurvivalTimeToEventTCGA
+
+    task = SurvivalTimeToEventTCGA()
+    assert task(_tcga_patient(cohort="X", duration="10", event="0", embedding="not json")) == []
+    assert task(_tcga_patient(cohort="X", duration="", event="0", embedding="[1.0]")) == []
+    assert task(_tcga_patient(cohort="X", duration="10", event="0", embedding="[NaN]")) == []

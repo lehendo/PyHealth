@@ -333,3 +333,11 @@ datasets:
     init_kwargs:
       metadata_dir: "{cache_root}/metadata/retinamnist"
     description: RetinaMNIST (1,600 fundus images graded 0 to 4 for diabetic retinopathy, 224 px); the root holds retinamnist_224.npz.
+
+  tcga_rna_seq:
+    dataset_class: TCGARNASeqDataset
+    modality: omics
+    root_marker: tcga_rna_seq.csv
+    tables_kwarg: tables
+    tables: [tcga_rna_seq]
+    description: TCGA bulk RNA-seq (10,400 patients, 33 cohorts) as 256-dimensional BulkRNABert embeddings with overall survival; the root holds tcga_rna_seq.csv (Hugging Face cstein2/TCGABulkBertRNAEmbeddings, open access GDC data).

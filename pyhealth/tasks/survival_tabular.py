@@ -34,6 +34,7 @@ __all__ = [
     "SurvivalTimeToEventPBCR",
     "SurvivalTimeToEventFLChain",
     "SurvivalTimeToEventNWTCO",
+    "SurvivalTimeToEventTCGA",
 ]
 
 DAYS_PER_YEAR = 365.25
@@ -199,3 +200,41 @@ class SurvivalTimeToEventNWTCO(_TabularSurvival):
     def outcome(row: dict):
         time, event = _number(row.get("edrel")), _number(row.get("rel"))
         return None if time is None or event is None else (time, event)
+
+
+class SurvivalTimeToEventTCGA(_TabularSurvival):
+    """Overall survival of 10,400 TCGA patients from a 256-dimensional bulk RNA-seq embedding (event: death).
+
+    Use with :class:`~pyhealth.datasets.TCGARNASeqDataset`. The embedding is the frozen BulkRNABert vector of the tumour's expression (Gelard et al. 2025);
+    ``duration`` is in years like the other survival tasks, and patients without an embedding or a positive follow-up time are left out. The 33 cohorts
+    are pooled; the cohort is kept in ``cohort`` for subgroup analyses.
+    """
+
+    task_name = "SurvivalTimeToEventTCGA"
+    table = "tcga_rna_seq"
+
+    def __call__(self, patient: Patient) -> list[dict]:
+        import json
+
+        events = patient.get_events(self.table)
+        if len(events) != 1:
+            raise ValueError(f"{self.table} record {patient.patient_id}: expected exactly one event, got {len(events)}")
+        row = events[0].attr_dict
+        try:
+            features = [float(v) for v in json.loads(row["embedding"])]
+        except (KeyError, TypeError, ValueError):
+            return []
+        days, event = _number(row.get("duration")), _number(row.get("event"))
+        if not features or days is None or event is None or not all(math.isfinite(v) for v in features):
+            return []
+        if not days > 0:
+            days = 1.0
+        return [
+            {
+                "patient_id": patient.patient_id,
+                "features": features,
+                "duration": [days / DAYS_PER_YEAR],
+                "event": [float(event)],
+                "cohort": str(row.get("cohort", "")),
+            }
+        ]
