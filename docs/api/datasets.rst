@@ -666,6 +666,7 @@ Available Datasets
     datasets/pyhealth.datasets.MSDHippocampusDataset
     datasets/pyhealth.datasets.MSDProstateDataset
     datasets/pyhealth.datasets.MSDSpleenDataset
+    datasets/pyhealth.datasets.ACDCDataset
     datasets/pyhealth.datasets.MSDBrainTumourDataset
     datasets/pyhealth.datasets.MSDHeartDataset
     datasets/pyhealth.datasets.MSDLiverDataset

@@ -308,3 +308,20 @@ datasets:
       download: false
       metadata_dir: "{cache_root}/metadata/msd_pancreas"
     description: Medical Segmentation Decathlon, abdominal CT with pancreas and tumour masks (3D); the root is Task07_Pancreas.
+
+  acdc:
+    dataset_class: ACDCDataset
+    modality: imaging
+    root_marker: training
+    init_kwargs:
+      metadata_dir: "{cache_root}/metadata/acdc"
+    description: ACDC cardiac cine MRI (100 training and 50 test patients, end-diastolic and end-systolic frames with right ventricle, myocardium and left ventricle masks); the root holds training and testing.
+
+  chaos:
+    dataset_class: CHAOSDataset
+    modality: imaging
+    root_marker: Train_Sets
+    init_kwargs:
+      download: false
+      metadata_dir: "{cache_root}/metadata/chaos"
+    description: CHAOS abdominal CT and MRI (20 CT and 20 MRI cases with liver, and for MRI spleen and kidney, masks); the root holds Train_Sets and Test_Sets.
