@@ -525,5 +525,6 @@ from .survival_tabular import (  # noqa: E402
     SurvivalTimeToEventFLChain,
     SurvivalTimeToEventNWTCO,
 )
+from .retinamnist_grading import RetinaMNISTGrading as RetinaMNISTGrading
 from .sleepedf_age_regression import SleepEDFAgeRegression as SleepEDFAgeRegression
 from .ptbxl_age_regression import PTBXLAgeRegression  # noqa: E402

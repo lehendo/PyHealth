@@ -325,3 +325,11 @@ datasets:
       download: false
       metadata_dir: "{cache_root}/metadata/chaos"
     description: CHAOS abdominal CT and MRI (20 CT and 20 MRI cases with liver, and for MRI spleen and kidney, masks); the root holds Train_Sets and Test_Sets.
+
+  retinamnist:
+    dataset_class: RetinaMNISTDataset
+    modality: imaging
+    root_marker: retinamnist_224.npz
+    init_kwargs:
+      metadata_dir: "{cache_root}/metadata/retinamnist"
+    description: RetinaMNIST (1,600 fundus images graded 0 to 4 for diabetic retinopathy, 224 px); the root holds retinamnist_224.npz.

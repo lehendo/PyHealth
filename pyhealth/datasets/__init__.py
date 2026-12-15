@@ -96,6 +96,7 @@ from .isruc import ISRUCDataset
 from .hmc import HMCDataset as HMCDataset
 from .medical_transcriptions import MedicalTranscriptionsDataset
 from .acdc import ACDCDataset as ACDCDataset
+from .retinamnist import RetinaMNISTDataset as RetinaMNISTDataset
 from .msd import (
     MSDHippocampusDataset as MSDHippocampusDataset,
     MSDProstateDataset as MSDProstateDataset,
