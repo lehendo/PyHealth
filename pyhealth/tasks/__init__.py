@@ -525,4 +525,5 @@ from .survival_tabular import (  # noqa: E402
     SurvivalTimeToEventFLChain,
     SurvivalTimeToEventNWTCO,
 )
+from .sleepedf_age_regression import SleepEDFAgeRegression as SleepEDFAgeRegression
 from .ptbxl_age_regression import PTBXLAgeRegression  # noqa: E402
