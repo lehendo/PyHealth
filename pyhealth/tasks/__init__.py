@@ -210,6 +210,8 @@ from .length_of_stay_prediction import (
     LengthOfStayPredictionMIMIC3,
     LengthOfStayPredictionMIMIC4,
     LengthOfStayPredictionOMOP,
+    LengthOfStayRegressioneICU,
+    LengthOfStayRegressionMIMIC3,
     LengthOfStayRegressionMIMIC4,
 )
 from .length_of_stay_stagenet_mimic4 import LengthOfStayStageNetMIMIC4
