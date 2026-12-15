@@ -29,7 +29,10 @@ from .general_censoring import GeneralCensoringCSA
 from .survival import ConformalizedSurvivalDistribution
 from .enbpi import EnbPI, bootstrap_indices
 
+from .forecast import ConformalForecastIntervals
+
 __all__ = [
+    "ConformalForecastIntervals",
     "SplitConformalRegressor",
     "NormalizedResidualRegressor",
     "ConformalizedQuantileRegressor",

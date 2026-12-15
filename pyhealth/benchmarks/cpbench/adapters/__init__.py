@@ -8,6 +8,7 @@ from pyhealth.benchmarks.cpbench.shared.subgroups import run_with_subgroups
 from pyhealth.benchmarks.cpbench.shared.worst_slab import run_with_worst_slab
 from pyhealth.calib.generation import ConformalLanguageModeling
 from pyhealth.calib.predictioninterval import (
+    ConformalForecastIntervals,
     ConformalizedQuantileRegressor,
     ConformalizedSurvivalDistribution,
     DRCOSARC,
@@ -41,6 +42,7 @@ from pyhealth.calib.predictionset import (
 )
 
 from . import (
+    forecast,
     anomaly,
     cluster_label,
     covariate_label,
@@ -56,6 +58,7 @@ from . import (
 )
 
 ADAPTERS = {
+    ConformalForecastIntervals: forecast,
     ConformalOutlierDetector: anomaly,
     BaseConformal: fixed_calibration,
     LABEL: fixed_calibration,

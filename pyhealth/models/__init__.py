@@ -180,6 +180,11 @@ from .generators.synthea import Synthea as Synthea
 from .generators.corgan import CorGAN as CorGAN
 from .generators.tardiff import TarDiff as TarDiff
 from .discrete_survival import DeepHitSingleRisk as DeepHitSingleRisk
+from .forecasters import GRUForecaster as GRUForecaster
+from .forecasters import LastValueForecaster as LastValueForecaster
+from .forecasters import LinearForecaster as LinearForecaster
+from .forecasters import TCNForecaster as TCNForecaster
+from .forecasters import TransformerForecaster as TransformerForecaster
 from .discrete_survival import LogisticHazard as LogisticHazard
 from .survival_mdn import SurvivalMDN as SurvivalMDN
 from .mensa import MENSA as MENSA
