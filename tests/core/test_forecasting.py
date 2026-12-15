@@ -46,7 +46,7 @@ def test_last_value_forecaster_repeats_the_last_value_and_scores_by_hand():
     assert torch.allclose(out["y_prob"], batch["x"][:, -1:, :].expand(-1, H, -1))
     expected = ((batch["y"] - batch["x"][:, -1:, :]) ** 2).mean()
     assert float(out["loss"]) == pytest.approx(float(expected), rel=1e-5)
-    assert set(out) == {"y_prob", "y_true", "loss"} and model.mode is None and model.label_processors == {}
+    assert set(out) == {"y_prob", "y_true", "loss"} and model.mode == "forecast" and model.label_processors == {}
 
 
 def test_missing_targets_are_left_out_of_the_loss_and_no_target_means_no_loss():
@@ -261,3 +261,19 @@ def test_adapter_rejects_bad_options_and_metrics(monkeypatch):
         adapter.run(_evaluation(options={"other": 1}), None)
     with pytest.raises(ValueError, match="unknown forecast metrics"):
         adapter.run(_evaluation(metrics=["rmse"]), None)
+
+
+def test_benchmark_can_store_and_reload_forecaster_outputs(tmp_path):
+    """The harness names the model mode in the stored predictions; a forecaster must have one."""
+    from pyhealth.benchmarks.cpbench.shared.evaluation_preparation import _prediction_metadata
+    from pyhealth.benchmarks.cpbench.shared.model_outputs import load_model_predictions, save_model_predictions
+
+    data = _data(8)
+    model = LastValueForecaster(data)
+    metadata = _prediction_metadata(model, {})
+    assert metadata["mode"] == "forecast" and metadata["label_key"] == "y" and metadata["class_labels"] is None
+    forecast, truth = _world(5, seed=0)
+    values = {"calibration": {"y_prob": forecast, "y_true": truth}}
+    save_model_predictions(values, tmp_path / "m.npz", **metadata)
+    loaded, stored = load_model_predictions(tmp_path / "m.npz")
+    assert stored["mode"] == "forecast" and np.allclose(loaded["calibration"]["y_prob"], forecast)
