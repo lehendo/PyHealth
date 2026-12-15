@@ -12,6 +12,7 @@ from pyhealth.calib.predictioninterval import (
     ConformalizedSurvivalDistribution,
     DRCOSARC,
     EnbPI,
+    GeneralCensoringCSA,
     NormalizedResidualRegressor,
     SplitConformalRegressor,
 )
@@ -71,6 +72,7 @@ ADAPTERS = {
     DRCOSARC: survival,
     EnbPI: enbpi,
     ConformalLanguageModeling: generation,
+    GeneralCensoringCSA: survival,
     ClusterLabel: cluster_label,
     CovariateLabel: covariate_label,
     GroupConditionalConformal: group_conditional,
