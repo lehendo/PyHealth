@@ -257,3 +257,9 @@ datasets:
     axis_sources:
       site: {file: ptbxl_database.csv, patient_id: patient_id, column: site}
     description: PTB-XL 12-lead ECG; the root is the version folder (for example 1.0.3).
+
+  physionet2012:
+    dataset_class: PhysioNet2012Dataset
+    modality: ehr_timeseries
+    root_marker: Outcomes-a.txt
+    description: PhysioNet/Computing in Cardiology Challenge 2012 (12,000 ICU stays, 37 irregularly sampled vital signs and labs over 48 hours); the root holds set-a, set-b, set-c and the Outcomes files, and receives the dataset's index tables.
