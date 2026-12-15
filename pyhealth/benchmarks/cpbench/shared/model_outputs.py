@@ -263,6 +263,18 @@ def require_model_outputs(predictions, required, outputs):
 # --- Base-model inference ---
 
 
+def logit_from_probability(probability, eps=1e-7):
+    """The logit of sigmoid probabilities, clipped to [eps, 1 - eps] (float32 saturates there).
+
+    Examples:
+        >>> p = torch.tensor([0.5, 0.88079708])
+        >>> [round(float(v), 3) for v in logit_from_probability(p)]
+        [0.0, 2.0]
+    """
+    p = probability.clamp(eps, 1.0 - eps)
+    return torch.log(p) - torch.log1p(-p)
+
+
 def collect_model_predictions(model, splits, outputs, batch_size):
     """Collect base outputs once per split, requesting embeddings only when needed.
 
@@ -287,11 +299,21 @@ def collect_model_predictions(model, splits, outputs, batch_size):
         batch_fields = wanted - fields
 
         def predict_batch(batch, fields=fields, batch_fields=batch_fields):
-            features = {key: batch[key] for key in model.feature_keys}
+            # a model may read inputs beyond its feature keys (GAMENet reads the drug history)
+            input_keys = (*model.feature_keys, *getattr(model, "extra_input_keys", ()))
+            features = {key: batch[key] for key in input_keys}
             arguments = {"embed": True} if "embed" in fields else {}
             sample_hashes = _sample_hashes(features, len(batch[label_key]))
             with torch.no_grad():
                 result = model(**features, **arguments)
+            if (
+                "logit" in fields
+                and "logit" not in result
+                and "y_prob" in result
+                and getattr(model, "mode", None) in ("multilabel", "binary")
+            ):
+                # models that return only the sigmoid probability: recover the logit exactly
+                result = {**result, "logit": logit_from_probability(result["y_prob"])}
             missing = fields - result.keys()
             if missing:
                 raise ValueError(

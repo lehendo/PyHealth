@@ -373,6 +373,8 @@ class GAMENet(BaseModel):
 
         # feature_keys and label_key for GAMENet
         self.feature_keys = ["conditions", "procedures"]
+        # read by forward() besides the feature keys; benchmark harnesses pass these on too
+        self.extra_input_keys = ("drugs_hist",)
         assert len(self.label_keys) == 1, "Only one label key is supported for GAMENet"
         self.label_key = self.label_keys[0]
 
