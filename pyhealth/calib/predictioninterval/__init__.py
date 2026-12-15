@@ -25,6 +25,7 @@ from pyhealth.calib.utils import prepare_numpy_dataset
 from pyhealth.models import BaseModel
 
 from .drcosarc import DRCOSARC
+from .general_censoring import GeneralCensoringCSA
 from .survival import ConformalizedSurvivalDistribution
 from .enbpi import EnbPI, bootstrap_indices
 
@@ -36,6 +37,7 @@ __all__ = [
     "DRCOSARC",
     "EnbPI",
     "bootstrap_indices",
+    "GeneralCensoringCSA",
 ]
 
 

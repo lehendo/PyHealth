@@ -48,3 +48,9 @@ EnbPI
 
 .. autofunction:: pyhealth.calib.predictioninterval.bootstrap_indices
 
+GeneralCensoringCSA
+-------------------
+
+.. autoclass:: pyhealth.calib.predictioninterval.GeneralCensoringCSA
+   :members:
+   :show-inheritance:
