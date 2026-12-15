@@ -16,7 +16,9 @@ from pyhealth.benchmarks.cpbench.shared.evaluation_preparation import (
 )
 from pyhealth.benchmarks.cpbench.shared.model_outputs import save_predictions
 from pyhealth.benchmarks.cpbench.shared.set_metrics import (
+    DDI_METRICS,
     MULTILABEL_METRICS,
+    ddi_matrix,
     multilabel_set_metrics,
 )
 from pyhealth.metrics import multilabel_metrics_fn
@@ -76,7 +78,16 @@ def run(evaluation: Evaluation, cache_dir: Path | None) -> Result:
     vocabulary = validate_label_encodings(model, splits)
     arguments = dict(params["method"].get("params", {}))
     predictor = params["method"]["class"](model, **arguments)
-    predictor.calibrate(splits["calibration"], **(options.get("calibration_kwargs") or {}))
+    needs_ddi = getattr(params["method"]["class"], "needs_ddi_adjacency", False)
+    adjacency = (
+        ddi_matrix(vocabulary)
+        if needs_ddi or set(params["metrics"]) & set(DDI_METRICS)
+        else None
+    )
+    calibration_kwargs = dict(options.get("calibration_kwargs") or {})
+    if needs_ddi:
+        calibration_kwargs["ddi_adjacency"] = adjacency
+    predictor.calibrate(splits["calibration"], **calibration_kwargs)
 
     predictor.eval()
     predictions = predict_classification_sets(
@@ -91,13 +102,16 @@ def run(evaluation: Evaluation, cache_dir: Path | None) -> Result:
     if extra:
         metrics.update(
             multilabel_set_metrics(
-                predictions["y_true"], predictions["y_predset"], extra, predictions["y_prob"]
+                predictions["y_true"], predictions["y_predset"], extra, predictions["y_prob"],
+                ddi_adjacency=adjacency,
             )
         )
 
     metadata = {"class_labels": sorted(vocabulary, key=vocabulary.get)}
     if getattr(model, "predictions_path", None) is not None:
         metadata["model_predictions"] = str(model.predictions_path)
+    if getattr(predictor, "certified", None) is not None:
+        metadata["certified"] = bool(predictor.certified)
     if getattr(predictor, "loss", None) == "miscoverage":
         metadata["n_calibration"] = len(splits["calibration"])
         metadata["n_test"] = len(predictions["y_true"])

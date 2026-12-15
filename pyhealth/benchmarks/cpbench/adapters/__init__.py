@@ -33,6 +33,7 @@ from pyhealth.calib.predictionset import (
     GroupConditionalConformal,
     LabelShift,
     LearnThenTest,
+    LearnThenTestDDI,
     NeighborhoodLabel,
     TrivialRandomized,
 )
@@ -66,6 +67,7 @@ ADAPTERS = {
     ConformalRiskControl: multilabel,
     FixedThreshold: multilabel,
     LearnThenTest: multilabel,
+    LearnThenTestDDI: multilabel,
     AdaptiveConformalInference: online,
     SplitConformalRegressor: regression,
     NormalizedResidualRegressor: regression,

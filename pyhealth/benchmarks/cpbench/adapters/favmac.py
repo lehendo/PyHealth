@@ -18,7 +18,9 @@ from pyhealth.benchmarks.cpbench.shared.evaluation_preparation import (
 )
 from pyhealth.benchmarks.cpbench.shared.model_outputs import save_predictions
 from pyhealth.benchmarks.cpbench.shared.set_metrics import (
+    DDI_METRICS,
     MULTILABEL_METRICS,
+    ddi_matrix,
     multilabel_set_metrics,
 )
 from pyhealth.metrics import multilabel_metrics_fn
@@ -146,7 +148,10 @@ def run(evaluation: Evaluation, cache_dir: Path | None) -> Result:
     if extra:
         metrics.update(
             multilabel_set_metrics(
-                predictions["y_true"], predictions["y_predset"], extra, predictions["y_prob"]
+                predictions["y_true"], predictions["y_predset"], extra, predictions["y_prob"],
+                ddi_adjacency=(
+                    ddi_matrix(vocabulary) if set(extra) & set(DDI_METRICS) else None
+                ),
             )
         )
     metadata = {"class_labels": sorted(vocabulary, key=vocabulary.get)}

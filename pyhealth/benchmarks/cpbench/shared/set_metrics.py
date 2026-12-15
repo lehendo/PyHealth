@@ -113,7 +113,29 @@ MULTILABEL_METRICS = (
     "false_discovery_rate",
     "empty_rate",
     "label_auroc",
+    "ddi_rate",
+    "ground_truth_ddi_rate",
 )
+
+DDI_METRICS = ("ddi_rate", "ground_truth_ddi_rate")
+
+
+def ddi_matrix(vocabulary):
+    """Drug-interaction matrix (GAMENet pairs, ATC level 3) over a label vocabulary, as 0/1 floats.
+
+    Examples:
+        >>> ddi_matrix({"N02B": 0, "B01A": 1}).shape  # doctest: +SKIP
+        (2, 2)
+    """
+    from pyhealth.models.utils import ddi_adjacency
+
+    return ddi_adjacency(vocabulary).numpy().astype(float)
+
+
+def _interaction_rate(sets, adjacency):
+    from pyhealth.calib.predictionset.ddi_risk import interaction_rate
+
+    return interaction_rate(sets, adjacency)
 
 
 def _label_auroc(truth, y_prob):
@@ -126,7 +148,7 @@ def _label_auroc(truth, y_prob):
     return np.mean([roc_auc_score(truth[:, c], scores[:, c]) for c in columns])
 
 
-def multilabel_set_metrics(y_true, y_predset, names, y_prob=None):
+def multilabel_set_metrics(y_true, y_predset, names, y_prob=None, ddi_adjacency=None):
     """Set metrics for multilabel predictions, each averaged over samples.
 
     ``false_negative_rate`` is the share of a sample's true labels missing from its
@@ -147,6 +169,8 @@ def multilabel_set_metrics(y_true, y_predset, names, y_prob=None):
     unknown = set(names) - set(MULTILABEL_METRICS)
     if unknown:
         raise ValueError(f"unknown multilabel set metrics: {sorted(unknown)}")
+    if set(names) & set(DDI_METRICS) and ddi_adjacency is None:
+        raise ValueError("the interaction metrics need ddi_adjacency")
     truth = np.asarray(y_true) > 0.5
     sets = np.asarray(y_predset) > 0.5
     positives = truth.sum(axis=1)
@@ -160,6 +184,8 @@ def multilabel_set_metrics(y_true, y_predset, names, y_prob=None):
         ),
         "empty_rate": lambda: np.mean(sizes == 0),
         "label_auroc": lambda: _label_auroc(truth, y_prob),
+        "ddi_rate": lambda: _interaction_rate(sets, ddi_adjacency).mean(),
+        "ground_truth_ddi_rate": lambda: _interaction_rate(truth, ddi_adjacency).mean(),
     }
 
     return {name: float(values[name]()) for name in names}
