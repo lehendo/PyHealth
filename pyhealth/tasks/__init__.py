@@ -180,6 +180,10 @@ from .in_hospital_mortality_48h_mimic3 import (
     InHospitalMortality48hMIMIC3 as InHospitalMortality48hMIMIC3,
 )
 from .in_hospital_mortality_eicu import InHospitalMortality24hEICU as InHospitalMortality24hEICU
+from .in_hospital_mortality_eicu import InHospitalMortality6hEICU as InHospitalMortality6hEICU
+from .in_hospital_mortality_eicu import InHospitalMortality12hEICU as InHospitalMortality12hEICU
+from .in_hospital_mortality_eicu import InHospitalMortality48hEICU as InHospitalMortality48hEICU
+from .in_hospital_mortality_eicu import InHospitalMortality72hEICU as InHospitalMortality72hEICU
 from .cross_site_mortality import CrossSiteNextAdmissionMortality as CrossSiteNextAdmissionMortality
 from .in_hospital_mortality_mimic4 import InHospitalMortalityMIMIC4
 from .kits23_classification import (

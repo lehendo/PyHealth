@@ -112,3 +112,29 @@ class InHospitalMortality24hEICU(BaseTask):
             if offset is not None and offset <= self.WINDOW_MINUTES and value and not cancelled:
                 values.append(value)
         return values
+
+
+def _landmark(hours: int):
+    """A mortality task from the first ``hours`` hours of the ICU stay (a landmark), see :class:`InHospitalMortality24hEICU`.
+
+    Only what is recorded up to the landmark is used, the label is the hospital discharge status, and a stay that ends before the landmark
+    is left out: every patient in the cohort is still in the ICU when the prediction is made. The same patient therefore appears at several
+    landmarks with more information at each, which is how a bedside warning is updated.
+    """
+    name = f"InHospitalMortality{hours}hEICU"
+    return type(
+        name,
+        (InHospitalMortality24hEICU,),
+        {
+            "task_name": name,
+            "WINDOW_MINUTES": hours * 60,
+            "__module__": __name__,
+            "__doc__": f"In-hospital mortality from the first {hours} hours of the ICU stay (a landmark of the early-warning family).",
+        },
+    )
+
+
+InHospitalMortality6hEICU = _landmark(6)
+InHospitalMortality12hEICU = _landmark(12)
+InHospitalMortality48hEICU = _landmark(48)
+InHospitalMortality72hEICU = _landmark(72)
