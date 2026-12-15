@@ -44,3 +44,4 @@ __all__ = [
     "bbse",
     "em",
 ]
+from .pac_conformal import PACConformal as PACConformal  # noqa: E402
