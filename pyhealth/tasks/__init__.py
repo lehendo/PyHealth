@@ -513,3 +513,10 @@ from .novelty import (  # noqa: E402  one task per held-out class, for outlier d
     EEGEventsTUEVNovelARTF,
     EEGEventsTUEVNovelBCKG,
 )
+from .survival_tabular import (  # noqa: E402
+    SurvivalTimeToEventRotterdamOS,
+    SurvivalTimeToEventRotterdamRFS,
+    SurvivalTimeToEventPBCR,
+    SurvivalTimeToEventFLChain,
+    SurvivalTimeToEventNWTCO,
+)

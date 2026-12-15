@@ -1,0 +1,201 @@
+"""Time-to-event tasks for four public survival cohorts: Rotterdam, PBC, serum free light chain (FLCHAIN) and Wilms tumour (NWTCO).
+
+Each task emits one sample per patient with complete covariates (a complete-case analysis, as the SUPPORT2 task does): ``features``
+(numeric covariates as they are, categorical covariates one-hot coded with the first level dropped), ``duration`` in years and ``event``
+(1 for the event of interest, 0 for right censoring). Missing covariates drop the patient. Covariates are not standardised here; the survival
+models standardise their input with training-batch statistics.
+
+Sources (all open): the ``survival`` R package data through the Rdatasets mirror, https://vincentarelbundock.github.io/Rdatasets/.
+
+* ``SurvivalTimeToEventRotterdamOS`` and ``SurvivalTimeToEventRotterdamRFS``: 2,982 primary breast cancers of the Rotterdam tumour
+  bank (Foekens et al. 2000); overall survival (``dtime``, ``death``) and recurrence-free survival (the earlier of ``rtime`` and
+  ``dtime``, an event if either ``recur`` or ``death``). Use with :class:`~pyhealth.datasets.RotterdamDataset`.
+* ``SurvivalTimeToEventPBCR``: the Mayo Clinic primary biliary cirrhosis trial and registry (Therneau and Grambsch 2000), death as the
+  event with liver transplantation as censoring; the 276 patients with complete covariates. Use with
+  :class:`~pyhealth.datasets.PBCRDataset`.
+* ``SurvivalTimeToEventFLChain``: the Rochester Epidemiology Project serum free light chain study (Dispenzieri et al. 2012), death
+  of any cause. Use with :class:`~pyhealth.datasets.FLChainDataset`.
+* ``SurvivalTimeToEventNWTCO``: the National Wilms Tumor Study (D'Angio et al. 1989; Breslow and Chatterjee 1999), relapse as the event,
+  a case-cohort sample. Use with :class:`~pyhealth.datasets.NWTCODataset`.
+"""
+
+from __future__ import annotations
+
+import math
+from typing import Any, ClassVar
+
+from pyhealth.data import Patient
+
+from .base_task import BaseTask
+
+__all__ = [
+    "SurvivalTimeToEventRotterdamOS",
+    "SurvivalTimeToEventRotterdamRFS",
+    "SurvivalTimeToEventPBCR",
+    "SurvivalTimeToEventFLChain",
+    "SurvivalTimeToEventNWTCO",
+]
+
+DAYS_PER_YEAR = 365.25
+_MISSING = {"", "na", "nan", "none", "null"}
+
+
+def _number(value: Any) -> float | None:
+    """A float from a table value, or None when it is missing or not a number."""
+    if value is None:
+        return None
+    if isinstance(value, bool):
+        return float(value)
+    text = str(value).strip()
+    if text.lower() in _MISSING:
+        return None
+    if text.upper() in ("TRUE", "FALSE"):
+        return 1.0 if text.upper() == "TRUE" else 0.0
+    try:
+        number = float(text)
+    except ValueError:
+        return None
+    return number if math.isfinite(number) else None
+
+
+def _level(value: Any) -> str | None:
+    """A categorical value as a normalised string ("2.0" and 2 both give "2"), None when missing."""
+    if value is None:
+        return None
+    text = str(value).strip()
+    if text.lower() in _MISSING:
+        return None
+    number = _number(text)
+    if number is not None and float(number).is_integer():
+        return str(int(number))
+    return text
+
+
+class _TabularSurvival(BaseTask):
+    """Shared parsing: numeric columns, one-hot categorical columns, a duration and an event."""
+
+    input_schema: ClassVar[dict[str, str]] = {"features": "tensor"}
+    output_schema: ClassVar[dict[str, str]] = {"duration": "tensor", "event": "tensor"}
+
+    table: ClassVar[str]
+    numeric: ClassVar[tuple[str, ...]] = ()
+    categorical: ClassVar[dict[str, tuple[str, ...]]] = {}
+
+    @classmethod
+    def feature_names(cls) -> list[str]:
+        names = list(cls.numeric)
+        for column, levels in cls.categorical.items():
+            names += [f"{column}={level}" for level in levels[1:]]
+        return names
+
+    @staticmethod
+    def outcome(row: dict) -> tuple[float, float] | None:
+        """(time in days, event) of one record, or None when either is missing."""
+        raise NotImplementedError
+
+    def __call__(self, patient: Patient) -> list[dict]:
+        events = patient.get_events(self.table)
+        if len(events) != 1:
+            raise ValueError(f"{self.table} record {patient.patient_id}: expected exactly one event, got {len(events)}")
+        row = events[0].attr_dict
+        features = []
+        for column in self.numeric:
+            value = _number(row.get(column))
+            if value is None:
+                return []
+            features.append(value)
+        for column, levels in self.categorical.items():
+            level = _level(row.get(column))
+            if level is None or level not in levels:
+                return []
+            features += [1.0 if level == other else 0.0 for other in levels[1:]]
+        parsed = self.outcome(row)
+        if parsed is None:
+            return []
+        days, event = parsed
+        if not days > 0:
+            days = 1.0                                   # a record observed for no time still needs a positive duration
+        return [
+            {
+                "patient_id": patient.patient_id,
+                "features": features,
+                "duration": [days / DAYS_PER_YEAR],
+                "event": [float(event)],
+            }
+        ]
+
+
+class _RotterdamBase(_TabularSurvival):
+    table = "rotterdam"
+    numeric = ("year", "age", "meno", "grade", "nodes", "pgr", "er", "hormon", "chemo")
+    categorical = {"size": ("<=20", "20-50", ">50")}
+
+    def __call__(self, patient: Patient) -> list[dict]:
+        return super().__call__(patient)
+
+
+class SurvivalTimeToEventRotterdamOS(_RotterdamBase):
+    """Overall survival of the Rotterdam breast cancer cohort (event: death)."""
+
+    task_name = "SurvivalTimeToEventRotterdamOS"
+
+    @staticmethod
+    def outcome(row: dict):
+        time, event = _number(row.get("dtime")), _number(row.get("death"))
+        return None if time is None or event is None else (time, event)
+
+
+class SurvivalTimeToEventRotterdamRFS(_RotterdamBase):
+    """Recurrence-free survival of the Rotterdam cohort (event: recurrence or death, whichever is first)."""
+
+    task_name = "SurvivalTimeToEventRotterdamRFS"
+
+    @staticmethod
+    def outcome(row: dict):
+        recurrence_time, dtime = _number(row.get("rtime")), _number(row.get("dtime"))
+        recur, death = _number(row.get("recur")), _number(row.get("death"))
+        if None in (recurrence_time, dtime, recur, death):
+            return None
+        return min(recurrence_time, dtime), 1.0 if (recur > 0.5 or death > 0.5) else 0.0
+
+
+class SurvivalTimeToEventPBCR(_TabularSurvival):
+    """Survival of primary biliary cirrhosis patients (event: death; transplantation and the end of follow-up censor)."""
+
+    task_name = "SurvivalTimeToEventPBCR"
+    table = "pbc_r"
+    numeric = ("age", "bili", "chol", "albumin", "copper", "alk.phos", "ast", "trig", "platelet", "protime", "ascites", "hepato", "spiders", "edema")
+    categorical = {"sex": ("f", "m"), "trt": ("1", "2"), "stage": ("1", "2", "3", "4")}
+
+    @staticmethod
+    def outcome(row: dict):
+        time, status = _number(row.get("time")), _number(row.get("status"))
+        return None if time is None or status is None else (time, 1.0 if status == 2 else 0.0)
+
+
+class SurvivalTimeToEventFLChain(_TabularSurvival):
+    """Survival after the serum free light chain measurement (event: death of any cause)."""
+
+    task_name = "SurvivalTimeToEventFLChain"
+    table = "flchain"
+    numeric = ("age", "sample.yr", "kappa", "lambda", "flc.grp", "creatinine", "mgus")
+    categorical = {"sex": ("F", "M")}
+
+    @staticmethod
+    def outcome(row: dict):
+        time, event = _number(row.get("futime")), _number(row.get("death"))
+        return None if time is None or event is None else (time, event)
+
+
+class SurvivalTimeToEventNWTCO(_TabularSurvival):
+    """Time to relapse in the National Wilms Tumor Study (a case-cohort sample); age is in months."""
+
+    task_name = "SurvivalTimeToEventNWTCO"
+    table = "nwtco"
+    numeric = ("age",)
+    categorical = {"instit": ("1", "2"), "histol": ("1", "2"), "stage": ("1", "2", "3", "4"), "study": ("3", "4")}
+
+    @staticmethod
+    def outcome(row: dict):
+        time, event = _number(row.get("edrel")), _number(row.get("rel"))
+        return None if time is None or event is None else (time, event)

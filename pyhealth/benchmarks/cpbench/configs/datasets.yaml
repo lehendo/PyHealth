@@ -148,6 +148,38 @@ datasets:
     root_marker: mtsamples.csv
     description: MTSamples medical transcriptions (4,999 transcribed reports, 40 medical specialties); the root holds mtsamples.csv.
 
+  rotterdam:
+    dataset_class: RotterdamDataset
+    modality: ehr
+    root_marker: rotterdam.csv
+    tables_kwarg: tables
+    tables: [rotterdam]
+    description: Rotterdam tumour bank, 2,982 primary breast cancers (recurrence and death with censoring); the root holds rotterdam.csv.
+
+  pbc_r:
+    dataset_class: PBCRDataset
+    modality: ehr
+    root_marker: pbc_r.csv
+    tables_kwarg: tables
+    tables: [pbc_r]
+    description: Mayo Clinic primary biliary cirrhosis trial and registry (418 patients, death with transplant censoring); the root holds pbc_r.csv (R survival::pbc).
+
+  flchain:
+    dataset_class: FLChainDataset
+    modality: ehr
+    root_marker: flchain.csv
+    tables_kwarg: tables
+    tables: [flchain]
+    description: Serum free light chain study, 7,874 residents of Olmsted County (time to death); the root holds flchain.csv (R survival::flchain).
+
+  nwtco:
+    dataset_class: NWTCODataset
+    modality: ehr
+    root_marker: nwtco.csv
+    tables_kwarg: tables
+    tables: [nwtco]
+    description: National Wilms Tumor Study, case-cohort sample of 4,028 children (time to relapse); the root holds nwtco.csv (R survival::nwtco).
+
   msd_hippocampus:
     dataset_class: MSDHippocampusDataset
     modality: imaging

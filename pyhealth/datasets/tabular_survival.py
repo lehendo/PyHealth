@@ -1,0 +1,90 @@
+"""Loaders for three public survival cohorts distributed as one CSV each: FLCHAIN, NWTCO and the R version of the PBC trial.
+
+The tables come from the R ``survival`` package through the Rdatasets mirror (https://vincentarelbundock.github.io/Rdatasets/); each file
+has the row number as its first column (``rownames``), used as the patient id. See :mod:`pyhealth.tasks.survival_tabular` for the
+time-to-event tasks.
+"""
+
+import logging
+from pathlib import Path
+from typing import List, Optional
+
+from .base_dataset import BaseDataset
+
+logger = logging.getLogger(__name__)
+
+__all__ = ["FLChainDataset", "NWTCODataset", "PBCRDataset"]
+
+
+class _TabularSurvivalCSV(BaseDataset):
+    """One CSV with one record per patient."""
+
+    default_table = ""
+    default_config = ""
+
+    def __init__(
+        self,
+        root: str,
+        tables: Optional[List[str]] = None,
+        dataset_name: Optional[str] = None,
+        config_path: Optional[str] = None,
+        **kwargs,
+    ) -> None:
+        tables = [self.default_table] if tables is None else list(tables)
+        if tables != [self.default_table]:
+            raise ValueError(f'{type(self).__name__} supports only tables=["{self.default_table}"]')
+        if not (Path(root).expanduser() / f"{self.default_table}.csv").is_file():
+            raise FileNotFoundError(f"no {self.default_table}.csv under {root}")
+        if config_path is None:
+            logger.info("No config path provided, using default config")
+            config_path = Path(__file__).parent / "configs" / self.default_config
+        super().__init__(
+            root=root,
+            tables=tables,
+            dataset_name=dataset_name or self.default_table,
+            config_path=config_path,
+            **kwargs,
+        )
+
+
+class FLChainDataset(_TabularSurvivalCSV):
+    """Serum free light chain study (Dispenzieri et al. 2012): 7,874 residents of Olmsted County, Minnesota, with death follow-up.
+
+    Source: R ``survival::flchain``. ``root`` holds ``flchain.csv``.
+
+    Examples:
+        >>> from pyhealth.datasets import FLChainDataset
+        >>> dataset = FLChainDataset(root="/data/flchain", tables=["flchain"])  # doctest: +SKIP
+    """
+
+    default_table = "flchain"
+    default_config = "flchain.yaml"
+
+
+class NWTCODataset(_TabularSurvivalCSV):
+    """National Wilms Tumor Study, a case-cohort sample of 4,028 children (D'Angio et al. 1989; Breslow and Chatterjee 1999).
+
+    Source: R ``survival::nwtco``. ``root`` holds ``nwtco.csv``.
+
+    Examples:
+        >>> from pyhealth.datasets import NWTCODataset
+        >>> dataset = NWTCODataset(root="/data/nwtco", tables=["nwtco"])  # doctest: +SKIP
+    """
+
+    default_table = "nwtco"
+    default_config = "nwtco.yaml"
+
+
+class PBCRDataset(_TabularSurvivalCSV):
+    """Mayo Clinic primary biliary cirrhosis trial and registry, 418 patients (Therneau and Grambsch 2000), R ``survival::pbc``.
+
+    ``root`` holds ``pbc_r.csv`` (the R ``pbc`` table saved under that name, to keep it apart from the longitudinal ``pbc2.csv`` of
+    :class:`~pyhealth.datasets.PBCDataset`).
+
+    Examples:
+        >>> from pyhealth.datasets import PBCRDataset
+        >>> dataset = PBCRDataset(root="/data/pbc_r", tables=["pbc_r"])  # doctest: +SKIP
+    """
+
+    default_table = "pbc_r"
+    default_config = "pbc_r.yaml"

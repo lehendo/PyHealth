@@ -104,6 +104,9 @@ from .msd import (
 from .meds import MEDSDataset as MEDSDataset
 from .metabric import MetabricDataset as MetabricDataset
 from .rotterdam import RotterdamDataset as RotterdamDataset
+from .tabular_survival import FLChainDataset as FLChainDataset
+from .tabular_survival import NWTCODataset as NWTCODataset
+from .tabular_survival import PBCRDataset as PBCRDataset
 from .mimic3 import MIMIC3Dataset
 from .mimic4 import MIMIC4CXRDataset, MIMIC4Dataset, MIMIC4EHRDataset, MIMIC4NoteDataset
 from .mimic4 import MIMIC4EDDataset as MIMIC4EDDataset
