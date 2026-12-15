@@ -1,7 +1,8 @@
 pyhealth.models.UNet
 ===================================
 
-U-Net models for 2D and 3D segmentation, their Dice/CE loss, plus
+U-Net models for 2D and 3D segmentation (and ``SegResNet``, a residual encoder-decoder
+that shares the same pipeline), their Dice/CE loss, plus
 sliding-window inference and case-level evaluation helpers. The Dice term is
 backed by MONAI's ``DiceLoss`` and sliding-window inference uses MONAI's
 ``sliding_window_inference``; both are imported lazily from the optional
@@ -18,6 +19,11 @@ backed by MONAI's ``DiceLoss`` and sliding-window inference uses MONAI's
     :show-inheritance:
 
 .. autoclass:: pyhealth.models.UNet3D
+    :members:
+    :undoc-members:
+    :show-inheritance:
+
+.. autoclass:: pyhealth.models.SegResNet
     :members:
     :undoc-members:
     :show-inheritance:
