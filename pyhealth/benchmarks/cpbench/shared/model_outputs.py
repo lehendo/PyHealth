@@ -388,14 +388,19 @@ def _hash_value(digest, value):
         digest.update(repr(value).encode())
 
 
+def _same_values(first, second):
+    """Equal arrays; unobserved (NaN) targets of the same sample count as equal."""
+    first, second = np.asarray(first), np.asarray(second)
+    nan_ok = first.dtype.kind == "f" and second.dtype.kind == "f"
+    return bool(np.array_equal(first, second, equal_nan=nan_ok))
+
+
 def _merge_model_predictions(existing, produced):
     if existing is None:
         return produced
 
     for field in ("y_true", _SAMPLE_HASH):
-        if field not in existing or not np.array_equal(
-            existing[field], produced[field]
-        ):
+        if field not in existing or not _same_values(existing[field], produced[field]):
             raise ValueError(
                 "cached predictions and new outputs have different sample ordering or labels"
             )

@@ -294,3 +294,16 @@ def test_forecast_predictions_may_have_unobserved_targets_but_not_unobserved_out
         save_model_predictions(broken, tmp_path / "bad.npz", mode="forecast", label_key="y", class_labels=None)
     with pytest.raises(ValueError, match="non-finite"):
         save_model_predictions({"test": {"y_prob": forecast, "y_true": truth}}, tmp_path / "bad2.npz", mode="regression", label_key="y", class_labels=None)
+
+
+def test_cached_forecast_predictions_merge_with_new_outputs_when_targets_have_gaps():
+    from pyhealth.benchmarks.cpbench.shared.model_outputs import _SAMPLE_HASH as _SH, _merge_model_predictions
+
+    truth = np.array([[[1.0], [np.nan]], [[np.nan], [2.0]]])
+    cached = {"y_true": truth, "y_prob": np.zeros_like(truth), _SH: np.array(["a", "b"])}
+    new = {"y_true": truth.copy(), "batch:x": np.ones((2, 3, 1)), _SH: np.array(["a", "b"])}
+    merged = _merge_model_predictions(cached, new)
+    assert set(merged) >= {"y_prob", "batch:x"}
+    other = {"y_true": truth + 1.0, _SH: np.array(["a", "b"])}
+    with pytest.raises(ValueError, match="different sample ordering"):
+        _merge_model_predictions(cached, other)
