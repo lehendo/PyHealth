@@ -46,6 +46,11 @@ class _Forecaster(BaseModel):
         """None: the forecast is scored by the model, not as a label."""
         return {}
 
+    @property
+    def mode(self) -> str:
+        """``"forecast"``: the benchmark stores the outputs and names them so (the Trainer reports only the loss)."""
+        return "forecast"
+
     def __init__(
         self,
         dataset: SampleDataset,
