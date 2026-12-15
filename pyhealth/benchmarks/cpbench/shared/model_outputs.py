@@ -181,12 +181,15 @@ def _validate_predictions(predictions, metadata):
             if not isinstance(name, str) or not name or "/" in name:
                 raise ValueError("model prediction field names must not contain '/'")
             values = np.asarray(values)
+            # A forecast of irregularly observed series is scored only where a value was observed: its targets and
+            # the context it was made from may hold NaN for the unobserved ones. Model outputs stay finite.
+            gaps_allowed = metadata["mode"] == "forecast" and (name == "y_true" or name == BATCH_PREFIX + "x")
             if name.startswith(BATCH_PREFIX):
-                _validate_batch_field(role, name, values)
+                _validate_batch_field(role, name, values, allow_nan=gaps_allowed)
                 continue
             if not np.issubdtype(values.dtype, np.number) and values.dtype != np.bool_:
                 raise ValueError(f"{role}.{name} must contain numeric encoded outputs")
-            if not np.isfinite(values).all():
+            if not gaps_allowed and not np.isfinite(values).all():
                 raise ValueError(f"{role}.{name} contains non-finite model outputs")
             if (
                 metadata["mode"] in {"multiclass", "multilabel"}
@@ -216,15 +219,17 @@ def _validate_predictions(predictions, metadata):
                     raise ValueError(f"{role}.y_prob rows must sum to one")
 
 
-def _validate_batch_field(role, name, values):
+def _validate_batch_field(role, name, values, allow_nan=False):
     if len(name) == len(BATCH_PREFIX):
         raise ValueError(f"{role}: a batch field needs a name after {BATCH_PREFIX!r}")
     if values.dtype.kind not in "iufbU":
         raise ValueError(
             f"{role}.{name} must be numeric, boolean or text, got {values.dtype}"
         )
-    if values.dtype.kind == "f" and not np.isfinite(values).all():
-        raise ValueError(f"{role}.{name} contains non-finite values")
+    if values.dtype.kind == "f":
+        allowed = np.isnan(values) if allow_nan else np.zeros(values.shape, dtype=bool)
+        if not (np.isfinite(values) | allowed).all():
+            raise ValueError(f"{role}.{name} contains non-finite values")
 
 
 def _batch_values(batch, key):

@@ -277,3 +277,20 @@ def test_benchmark_can_store_and_reload_forecaster_outputs(tmp_path):
     save_model_predictions(values, tmp_path / "m.npz", **metadata)
     loaded, stored = load_model_predictions(tmp_path / "m.npz")
     assert stored["mode"] == "forecast" and np.allclose(loaded["calibration"]["y_prob"], forecast)
+
+
+def test_forecast_predictions_may_have_unobserved_targets_but_not_unobserved_outputs(tmp_path):
+    from pyhealth.benchmarks.cpbench.shared.model_outputs import load_model_predictions, save_model_predictions
+
+    forecast, truth = _world(4, seed=1)
+    truth[0, 1, 0] = np.nan
+    context = np.random.default_rng(0).normal(size=(4, 6, C)); context[1, 2, 1] = np.nan
+    values = {"test": {"y_prob": forecast, "y_true": truth, "batch:x": context}}
+    save_model_predictions(values, tmp_path / "ok.npz", mode="forecast", label_key="y", class_labels=None)
+    loaded, _ = load_model_predictions(tmp_path / "ok.npz")
+    assert np.isnan(loaded["test"]["y_true"]).sum() == 1 and np.isnan(loaded["test"]["batch:x"]).sum() == 1
+    broken = {"test": {"y_prob": np.where(np.arange(forecast.size).reshape(forecast.shape) == 3, np.nan, forecast), "y_true": truth}}
+    with pytest.raises(ValueError, match="non-finite"):
+        save_model_predictions(broken, tmp_path / "bad.npz", mode="forecast", label_key="y", class_labels=None)
+    with pytest.raises(ValueError, match="non-finite"):
+        save_model_predictions({"test": {"y_prob": forecast, "y_true": truth}}, tmp_path / "bad2.npz", mode="regression", label_key="y", class_labels=None)
