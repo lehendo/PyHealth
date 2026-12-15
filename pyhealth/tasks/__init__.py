@@ -521,3 +521,4 @@ from .survival_tabular import (  # noqa: E402
     SurvivalTimeToEventFLChain,
     SurvivalTimeToEventNWTCO,
 )
+from .ptbxl_age_regression import PTBXLAgeRegression  # noqa: E402
