@@ -179,6 +179,8 @@ from .generators.medgan import MedGAN
 from .generators.synthea import Synthea as Synthea
 from .generators.corgan import CorGAN as CorGAN
 from .generators.tardiff import TarDiff as TarDiff
+from .discrete_survival import DeepHitSingleRisk as DeepHitSingleRisk
+from .discrete_survival import LogisticHazard as LogisticHazard
 from .survival_mdn import SurvivalMDN as SurvivalMDN
 from .mensa import MENSA as MENSA
 from .personalized_survival_moe import PersonalizedSurvivalMoE as PersonalizedSurvivalMoE
