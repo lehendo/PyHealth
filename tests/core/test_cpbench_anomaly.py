@@ -22,7 +22,7 @@ def make(score="msp", procedure="bh", index=0, share=0.2, alpha=0.2):
     params["method"] = {
         "class": ConformalOutlierDetector,
         "params": {"alpha": alpha, "score": score, "procedure": procedure},
-        "options": {"outlier_share": share},
+        "options": {"outlier_share": share, "calibration_kwargs": {}},
     }
     params["metrics"] = list(METRICS)
     return Evaluation(params)
@@ -104,8 +104,11 @@ class TestAdapter(unittest.TestCase):
 
     def test_rejects_unknown_options_share_and_metrics(self):
         params = copy.deepcopy(dict(make().params))
-        params["method"]["options"] = {"calibration_kwargs": {}}
+        params["method"]["options"] = {"per_class_alpha": True}
         with self.assertRaisesRegex(TypeError, "unsupported method options"):
+            anomaly.run(Evaluation(params), None)
+        params["method"]["options"] = {"calibration_kwargs": {"x": 1}}
+        with self.assertRaisesRegex(TypeError, "no calibration_kwargs"):
             anomaly.run(Evaluation(params), None)
         params["method"]["options"] = {"outlier_share": 1.0}
         with self.assertRaisesRegex(ValueError, "outlier_share"):
