@@ -52,12 +52,14 @@ def run(evaluation: Evaluation, cache_dir: Path | None) -> Result:
     outliers' share at ``method.options.outlier_share`` (default 0.2) by thinning whichever side has more rows, so
     the share does not depend on the sizes of the data. The score is fitted on the training split's outputs when
     it needs them. Needs a protocol with ``redraw`` (``calibrate_on: [source, pool]``). ``method.options`` accepts
-    only ``outlier_share``. Metrics: see :data:`~pyhealth.benchmarks.cpbench.shared.outlier_metrics.OUTLIER_METRICS`.
+    only ``outlier_share`` (and the harness's empty ``calibration_kwargs``). Metrics: see :data:`~pyhealth.benchmarks.cpbench.shared.outlier_metrics.OUTLIER_METRICS`.
 
     Examples:
         >>> result = run(evaluation, cache_dir=None)  # doctest: +SKIP
     """
     options = deepcopy(evaluation.params["method"].get("options", {}))
+    if options.pop("calibration_kwargs", None):            # the harness adds an empty one to every method
+        raise TypeError("the outlier detector takes no calibration_kwargs")
     unknown = options.keys() - {"outlier_share"}
     if unknown:
         raise TypeError(f"unsupported method options: {sorted(unknown)}")
