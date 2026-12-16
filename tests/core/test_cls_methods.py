@@ -10,7 +10,7 @@ from pyhealth.calib.predictionset import (
     RLCP, AdaptiveConformalInference, BaseConformal, ConditionalCalibration, ConformalPID, DynamicallyTunedACI, NeighborhoodLabel,
 )
 from pyhealth.calib.predictionset.conditional_calibration import dual_variable, features
-from pyhealth.calib.predictionset.rlcp import rlcp_threshold
+from pyhealth.calib.predictionset.rlcp import rlcp_threshold, rlcp_thresholds
 from pyhealth.datasets import create_sample_dataset
 from pyhealth.models import MLP
 
@@ -239,6 +239,31 @@ class TestEmbeddingOnlyModels(unittest.TestCase):
         got = collect_model_predictions(model, {"calibration": dataset}, {"calibration": ("y_prob", "embed")}, 4)
         self.assertEqual(got["calibration"]["embed"].shape, (8, 3))
         self.assertEqual(len(got["calibration"]["y_prob"]), 8)
+
+
+class TestRLCPVectorised(unittest.TestCase):
+    def test_batch_thresholds_match_the_weighted_quantile_loop_with_the_same_prototypes(self):
+        from pyhealth.calib.predictionset.base_conformal import _query_weighted_quantile
+
+        rng = np.random.default_rng(5)
+        n, d, batch, alpha, h = 80, 4, 12, 0.2, 1.3
+        scores = rng.uniform(size=n); embeddings = rng.normal(size=(n, d)); tests = rng.normal(size=(batch, d)); noise = rng.normal(size=(batch, d))
+        got = rlcp_thresholds(scores, embeddings, tests, alpha, h, noise)
+        for i in range(batch):
+            prototype = tests[i] + h * noise[i]
+            all_points = np.vstack([embeddings, tests[i][None]])
+            w = np.exp(-np.sum((all_points - prototype) ** 2, axis=1) / (2 * h * h))
+            want = _query_weighted_quantile(scores, 1 - alpha, w[:-1], candidate_weight=float(w[-1]), return_inf_on_exhaustion=True)
+            self.assertEqual(got[i], want)
+
+    def test_large_batches_run_fast(self):
+        import time
+
+        rng = np.random.default_rng(6)
+        scores = rng.uniform(size=3000); embeddings = rng.normal(size=(3000, 64)); tests = rng.normal(size=(2000, 64))
+        start = time.time()
+        rlcp_thresholds(scores, embeddings, tests[:256], 0.1, 8.0, rng.normal(size=(256, 64)))
+        self.assertLess(time.time() - start, 5.0)
 
 
 if __name__ == "__main__":

@@ -26,7 +26,46 @@ from pyhealth.calib.randomness import RowStream
 from pyhealth.calib.utils import extract_embeddings, prepare_numpy_dataset
 from pyhealth.models import BaseModel
 
-__all__ = ["RLCP", "rlcp_threshold"]
+__all__ = ["RLCP", "rlcp_threshold", "rlcp_thresholds"]
+
+
+def rlcp_thresholds(scores: np.ndarray, embeddings: np.ndarray, test_embeddings: np.ndarray, alpha: float, bandwidth: float, noise: np.ndarray) -> np.ndarray:
+    """The RLCP thresholds of a batch of test points (Eq. 15), vectorised.
+
+    Args:
+        scores: Calibration nonconformity scores ``[n]``.
+        embeddings: Calibration embeddings ``[n, d]``.
+        test_embeddings: The test points' embeddings ``[B, d]``.
+        alpha: Miscoverage level.
+        bandwidth: Gaussian kernel bandwidth ``h``.
+        noise: Standard normal draws ``[B, d]`` giving the random prototypes ``x + h * noise``.
+
+    Examples:
+        >>> rng = np.random.default_rng(0)
+        >>> rlcp_thresholds(np.array([0.1, 0.2, 0.3]), np.zeros((3, 2)), np.zeros((1, 2)), 0.5, 1.0, rng.standard_normal((1, 2))) <= 0.3
+        array([ True])
+    """
+    scores = np.asarray(scores, dtype=np.float64)
+    embeddings = np.asarray(embeddings, dtype=np.float64)
+    tests = np.atleast_2d(np.asarray(test_embeddings, dtype=np.float64))
+    prototypes = tests + bandwidth * np.asarray(noise, dtype=np.float64)
+    order = np.argsort(scores, kind="stable")
+    sorted_scores = scores[order]
+    sorted_embeddings = embeddings[order]
+    # squared distance of every calibration point (and of the test point itself) to the prototype
+    cal_sq = (np.sum(sorted_embeddings ** 2, axis=1)[None, :] + np.sum(prototypes ** 2, axis=1)[:, None] - 2.0 * prototypes @ sorted_embeddings.T)
+    cal_sq = np.maximum(cal_sq, 0.0)
+    test_sq = np.sum((tests - prototypes) ** 2, axis=1)                      # = h^2 |noise|^2
+    log_cal = -cal_sq / (2.0 * bandwidth ** 2)
+    log_test = -test_sq / (2.0 * bandwidth ** 2)
+    shift = np.maximum(log_cal.max(axis=1), log_test)
+    weights = np.exp(log_cal - shift[:, None])
+    total = weights.sum(axis=1) + np.exp(log_test - shift)
+    cumulative = np.cumsum(weights, axis=1)
+    reached = cumulative >= (1.0 - alpha) * total[:, None] - 1e-12 * total[:, None]      # the first score whose weighted mass reaches 1 - alpha
+    first = np.argmax(reached, axis=1)
+    found = reached[np.arange(len(tests)), first]
+    return np.where(found, sorted_scores[first], np.inf)
 
 
 def rlcp_threshold(
@@ -47,15 +86,9 @@ def rlcp_threshold(
         >>> rlcp_threshold(np.array([0.1, 0.2, 0.3]), np.zeros((3, 2)), np.zeros(2), 0.5, 1.0, rng) <= 0.3
         True
     """
-    prototype = test_embedding + bandwidth * rng.standard_normal(test_embedding.shape)
-    # log of the (unnormalised) Gaussian kernel centred at the prototype, stable against underflow
-    squared = np.sum((np.vstack([embeddings, test_embedding[None]]) - prototype[None]) ** 2, axis=1)
-    log_w = -squared / (2.0 * bandwidth ** 2)
-    weights = np.exp(log_w - log_w.max())
-    weights = weights / weights.sum()
-    return _query_weighted_quantile(
-        np.asarray(scores, dtype=np.float64), 1.0 - alpha, weights[:-1], candidate_weight=float(weights[-1]), return_inf_on_exhaustion=True
-    )
+    test_embedding = np.asarray(test_embedding, dtype=np.float64)
+    noise = rng.standard_normal((1,) + test_embedding.shape)
+    return float(rlcp_thresholds(scores, embeddings, test_embedding[None], alpha, bandwidth, noise)[0])
 
 
 class RLCP(SetPredictor):
@@ -129,8 +162,10 @@ class RLCP(SetPredictor):
         y_prob = pred["y_prob"].detach().cpu().numpy()
         scores = all_class_nc_scores(y_prob, score_type=self.score_type, rng=self.rng, raps_lambda=self.raps_lambda,
                                      raps_kreg=self.raps_kreg, saps_lambda=self.saps_lambda)
-        thresholds = np.array([rlcp_threshold(self.cal_scores_, self.cal_embeddings_, test[i], self.alpha, self.bandwidth_, self._prototype_rng)
-                               for i in range(len(test))])
+        thresholds = np.concatenate([
+            rlcp_thresholds(self.cal_scores_, self.cal_embeddings_, test[i:i + 256], self.alpha, self.bandwidth_,
+                            self._prototype_rng.standard_normal(test[i:i + 256].shape))
+            for i in range(0, len(test), 256)])
         pred["y_predset"] = torch.as_tensor(scores <= thresholds[:, None], device=pred["y_prob"].device)
         pred.pop("embed", None)
         return pred
