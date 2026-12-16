@@ -53,6 +53,11 @@ class ACDCDataset(MSDSegmentationDataset):
     Decathlon loaders, so :class:`~pyhealth.tasks.MSDSegmentationTask` builds
     its samples.
 
+    All 150 patients are annotated (the 50 patients of ``testing/`` included), so
+    every labelled case is marked ``split="train"``, which is what the shared task
+    reads; the official folder is kept in ``official_split`` and benchmarks draw
+    their own patient-level splits.
+
     Getting the data:
         - Source: https://www.creatis.insa-lyon.fr/Challenge/acdc/
         - Access: free registration; the data licence forbids redistribution.
@@ -144,7 +149,8 @@ class ACDCDataset(MSDSegmentationDataset):
                             "label_path": str(label) if label.exists() else "",
                             "modality": "MRI",
                             "channels": 1,
-                            "split": split,
+                            "split": "train",          # every ACDC frame is annotated; the shared task reads "train" rows
+                            "official_split": split,
                             "labels": labels,
                             "tensor_image_size": "3D",
                             "group": info.get("Group", ""),
