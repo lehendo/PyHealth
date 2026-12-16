@@ -311,6 +311,9 @@ def collect_model_predictions(model, splits, outputs, batch_size):
             sample_hashes = _sample_hashes(features, len(batch[label_key]))
             with torch.no_grad():
                 result = model(**features, **arguments)
+                if "embed" in result and (fields - {"embed"}) - result.keys():
+                    # some models (torchvision) return only the embedding when it is requested: the other outputs come from a second plain pass
+                    result = {**model(**features), **result}
             if (
                 "logit" in fields
                 and "logit" not in result

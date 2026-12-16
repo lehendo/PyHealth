@@ -220,5 +220,26 @@ class TestConformalPID(unittest.TestCase):
                 ConformalPID(_binary_model(), alpha=0.1, **bad)
 
 
+
+class TestEmbeddingOnlyModels(unittest.TestCase):
+    def test_outputs_come_from_two_passes_when_a_model_returns_only_the_embedding(self):
+        import torch
+
+        from pyhealth.benchmarks.cpbench.shared.model_outputs import collect_model_predictions
+
+        samples = [{"patient_id": f"p{i}", "x": [float(i)], "label": i % 2} for i in range(8)]
+        dataset = create_sample_dataset(samples, {"x": "tensor"}, {"label": "binary"}, in_memory=True)
+
+        class EmbedOnly(MLP):
+            def forward(self, embed=False, **kwargs):
+                out = super().forward(**kwargs)
+                return {"embed": torch.ones(len(out["y_prob"]), 3)} if embed else out
+
+        model = EmbedOnly(dataset).eval()
+        got = collect_model_predictions(model, {"calibration": dataset}, {"calibration": ("y_prob", "embed")}, 4)
+        self.assertEqual(got["calibration"]["embed"].shape, (8, 3))
+        self.assertEqual(len(got["calibration"]["y_prob"]), 8)
+
+
 if __name__ == "__main__":
     unittest.main()
