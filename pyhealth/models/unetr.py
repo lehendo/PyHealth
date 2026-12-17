@@ -7,6 +7,25 @@ import torch.nn as nn
 from .unet import UNet, _materialize
 
 
+class _PaddedToSize(nn.Module):
+    """Zero-pads an input up to the network's fixed size and crops the output back."""
+
+    def __init__(self, network: nn.Module, size: tuple) -> None:
+        super().__init__()
+        self.network = network
+        self.size = tuple(size)
+
+    def forward(self, x):
+        shape = x.shape[2:]
+        if any(n > m for n, m in zip(shape, self.size)):
+            raise ValueError(f"input {tuple(shape)} is larger than img_size {self.size}; pass a larger img_size")
+        pad = []
+        for n, m in zip(reversed(shape), reversed(self.size)):
+            pad.extend((0, m - n))
+        out = self.network(nn.functional.pad(x, pad))
+        return out[(slice(None), slice(None)) + tuple(slice(0, n) for n in shape)]
+
+
 class UNETR(UNet):
     """UNETR (Hatamizadeh et al., WACV 2022, https://arxiv.org/abs/2103.10504).
 
@@ -19,8 +38,11 @@ class UNETR(UNet):
 
     Args:
         dataset: Segmentation ``SampleDataset``.
-        img_size: Spatial size of every input, each a multiple of 16; taken
-            from the first sample when not given.
+        img_size: The network's fixed input size, each side a multiple of 16.
+            Smaller inputs are zero-padded to it and the output cropped back, so
+            volumes of different sizes work; larger inputs are an error. When
+            not given it is the first sample's size rounded up, so pass it for
+            data whose volumes differ in size.
         feature_size: Width of the first decoder stage.
         hidden_size: Transformer embedding size.
         mlp_dim: Transformer feed-forward size.
@@ -60,7 +82,8 @@ class UNETR(UNet):
             sample = dataset[0][feature_key]
             if isinstance(sample, tuple):
                 sample = sample[0]
-            img_size = _materialize(sample, dataset.input_processors.get(feature_key)).shape[1:]
+            shape = _materialize(sample, dataset.input_processors.get(feature_key)).shape[1:]
+            img_size = tuple(-(-int(v) // self.PATCH) * self.PATCH for v in shape)
         img_size = tuple(int(v) for v in img_size)
         if any(v < self.PATCH or v % self.PATCH for v in img_size):
             raise ValueError(f"every side of img_size must be a multiple of {self.PATCH}, got {img_size}")
@@ -80,5 +103,6 @@ class UNETR(UNet):
             raise ImportError("UNETR needs MONAI: pip install monai") from error
         if len(self.img_size) != spatial_dim:
             raise ValueError(f"img_size {self.img_size} does not match spatial_dim {spatial_dim}")
-        return MonaiUNETR(in_channels=in_channels, out_channels=num_classes, spatial_dims=spatial_dim,
-                          norm_name=norm, dropout_rate=dropout, **self._unetr)
+        network = MonaiUNETR(in_channels=in_channels, out_channels=num_classes, spatial_dims=spatial_dim,
+                             norm_name=norm, dropout_rate=dropout, **self._unetr)
+        return _PaddedToSize(network, self.img_size)

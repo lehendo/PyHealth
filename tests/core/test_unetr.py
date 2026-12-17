@@ -48,6 +48,18 @@ class TestUNETR(unittest.TestCase):
         with torch.no_grad():
             torch.testing.assert_close(first(**batch)["y_prob"], second(**batch)["y_prob"])
 
+    def test_volumes_smaller_than_img_size_are_padded_and_cropped_back(self):
+        dataset = _dataset(shape=(20, 27, 35))
+        kwargs = dict(num_classes=3, spatial_dim=3, in_channels=1, **SMALL)
+        model = UNETR(dataset, **kwargs)                                   # inferred: rounded up to multiples of 16
+        self.assertEqual(model.img_size, (32, 32, 48))
+        model.eval()
+        batch = next(iter(get_dataloader(dataset, 2, shuffle=False)))
+        with torch.no_grad():
+            self.assertEqual(tuple(model(**batch)["y_prob"].shape), (2, 3, 20, 27, 35))
+        with self.assertRaises(ValueError):
+            UNETR(dataset, img_size=(16, 32, 48), **kwargs)(**batch)       # an input larger than the network
+
     def test_bad_sizes_and_arguments_are_rejected(self):
         dataset = _dataset()
         kwargs = dict(num_classes=3, spatial_dim=3, in_channels=1, **SMALL)
