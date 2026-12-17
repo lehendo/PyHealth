@@ -105,6 +105,7 @@ class DynamicallyTunedACI(AdaptiveConformalInference):
         bar = self.weights * np.exp(-self.eta * loss)
         total = bar.sum()
         self.weights = (1.0 - self.sigma) * bar + total * self.sigma / len(self.gammas)
+        self.weights = self.weights / self.weights.sum()        # only the ratios matter (p_t = w / sum w); unscaled weights underflow on long streams
         self.expert_alpha = self.expert_alpha + np.asarray(self.gammas) * (self.alpha - errors)
         super_scores = self._scores
         # the scores seen so far gain the new one (as in ACI)
@@ -211,10 +212,11 @@ class BernsteinOnlineAggregation:
 
     def weights(self) -> np.ndarray:
         """The aggregation weights ``pi_t`` (uniform at the start), shape ``[K, ...]``."""
-        raw = self.eta * np.exp(-self.eta * self.cumulative)
-        total = raw.sum(axis=0, keepdims=True)
-        uniform = np.full(raw.shape, 1.0 / self.k)
-        return np.where(total > 0, raw / np.where(total > 0, total, 1.0), uniform)
+        with np.errstate(divide="ignore"):                     # log space: exp(-eta L) underflows for a large cumulative loss
+            log_raw = np.where(self.eta > 0, np.log(np.where(self.eta > 0, self.eta, 1.0)) - self.eta * self.cumulative, -np.inf)
+        top = log_raw.max(axis=0, keepdims=True)
+        raw = np.where(np.isfinite(top), np.exp(log_raw - np.where(np.isfinite(top), top, 0.0)), 1.0)
+        return raw / raw.sum(axis=0, keepdims=True)
 
     def update(self, ell: np.ndarray) -> None:
         """One round with the experts' linearised losses."""
