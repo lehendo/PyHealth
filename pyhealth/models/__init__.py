@@ -25,6 +25,7 @@ from .bitenet import (
 from .neural_fine_gray import NeuralFineGray as NeuralFineGray
 from .segresnet import SegResNet as SegResNet
 from .unetr import UNETR as UNETR
+from .dynunet import DynUNet as DynUNet
 from .unet import (
     DiceLoss as DiceLoss,
     SegmentationLoss as SegmentationLoss,
