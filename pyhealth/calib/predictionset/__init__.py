@@ -48,3 +48,4 @@ from .pac_conformal import PACConformal as PACConformal  # noqa: E402
 from .rlcp import RLCP as RLCP  # noqa: E402
 from .conditional_calibration import ConditionalCalibration as ConditionalCalibration  # noqa: E402
 from .online_adaptive import AgACI as AgACI, ConformalPID as ConformalPID, DynamicallyTunedACI as DynamicallyTunedACI  # noqa: E402
+from .sequential_intervals import NexCP as NexCP, SPCI as SPCI
