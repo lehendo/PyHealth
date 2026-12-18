@@ -138,5 +138,29 @@ class TestNeuralFineGrayCR(unittest.TestCase):
             model(**bad)
 
 
+class TestMGUS2(unittest.TestCase):
+    def test_causes_and_units(self):
+        from pyhealth.tasks import CompetingRisksMGUS2
+        o = CompetingRisksMGUS2.outcome
+        year = 365.25 / 12
+        self.assertEqual(o({"ptime": 12, "pstat": 1, "futime": 60, "death": 1}), (12 * year, 1.0))   # progressed first, died later
+        self.assertEqual(o({"ptime": 30, "pstat": 0, "futime": 30, "death": 1}), (30 * year, 2.0))   # death without progression
+        self.assertEqual(o({"ptime": 40, "pstat": 0, "futime": 40, "death": 0}), (40 * year, 0.0))   # censored
+        self.assertIsNone(o({"ptime": None, "pstat": 0, "futime": 40, "death": 0}))
+
+    def test_loader_and_task(self):
+        import tempfile, pathlib
+        from pyhealth.datasets import MGUS2Dataset
+        from pyhealth.tasks import CompetingRisksMGUS2
+        with tempfile.TemporaryDirectory() as folder:
+            root = pathlib.Path(folder); (root / "data").mkdir()
+            (root / "data" / "mgus2.csv").write_text("rownames,id,age,sex,dxyr,hgb,creat,mspike,ptime,pstat,futime,death\n"
+                                                   "1,1,88,F,1981,13.1,1.3,0.5,30,0,30,1\n2,2,78,M,1968,11.5,1.2,2,25,1,40,1\n3,3,70,F,1970,NA,1.0,1.0,20,0,20,0\n")
+            dataset = MGUS2Dataset(root=str(root / "data"), tables=["mgus2"], cache_dir=str(root / "cache"))
+            samples = dataset.set_task(CompetingRisksMGUS2())
+            self.assertEqual(len(samples), 2)                                                          # the third patient has no hemoglobin
+            self.assertEqual(sorted(float(samples[i]["event"][0]) for i in range(2)), [1.0, 2.0])
+
+
 if __name__ == "__main__":
     unittest.main()

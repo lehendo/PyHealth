@@ -32,6 +32,7 @@ __all__ = [
     "SurvivalTimeToEventRotterdamOS",
     "CompetingRisksRotterdam",
     "CompetingRisksPBCR",
+    "CompetingRisksMGUS2",
     "SurvivalTimeToEventRotterdamRFS",
     "SurvivalTimeToEventPBCR",
     "SurvivalTimeToEventFLChain",
@@ -271,3 +272,23 @@ class CompetingRisksPBCR(SurvivalTimeToEventPBCR):
         if time is None or status is None or status not in (0.0, 1.0, 2.0):
             return None
         return time, float(status)
+
+
+class CompetingRisksMGUS2(_TabularSurvival):
+    """MGUS with progression and death competing: 1 progression to a plasma cell malignancy, 2 death without progression, 0 censored at the last follow-up."""
+
+    task_name = "CompetingRisksMGUS2"
+    table = "mgus2"
+    numeric = ("age", "dxyr", "hgb", "creat", "mspike")
+    categorical = {"sex": ("F", "M")}
+
+    @staticmethod
+    def outcome(row: dict):
+        ptime, pstat = _number(row.get("ptime")), _number(row.get("pstat"))
+        futime, death = _number(row.get("futime")), _number(row.get("death"))
+        if None in (ptime, pstat, futime, death):
+            return None
+        to_days = DAYS_PER_YEAR / 12.0                                   # the table is in months
+        if pstat > 0.5:
+            return ptime * to_days, 1.0
+        return futime * to_days, 2.0 if death > 0.5 else 0.0

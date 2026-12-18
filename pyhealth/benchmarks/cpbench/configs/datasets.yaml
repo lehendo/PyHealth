@@ -164,6 +164,14 @@ datasets:
     tables: [pbc_r]
     description: Mayo Clinic primary biliary cirrhosis trial and registry (418 patients, death with transplant censoring); the root holds pbc_r.csv (R survival::pbc).
 
+  mgus2:
+    dataset_class: MGUS2Dataset
+    modality: ehr
+    root_marker: mgus2.csv
+    tables_kwarg: tables
+    tables: [mgus2]
+    description: Monoclonal gammopathy of undetermined significance, 1,384 patients (progression to a plasma cell malignancy and death with censoring); the root holds mgus2.csv (R survival::mgus2).
+
   flchain:
     dataset_class: FLChainDataset
     modality: ehr

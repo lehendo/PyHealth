@@ -522,6 +522,7 @@ from .survival_tabular import (  # noqa: E402
     SurvivalTimeToEventRotterdamOS,
     CompetingRisksRotterdam,
     CompetingRisksPBCR,
+    CompetingRisksMGUS2,
     SurvivalTimeToEventRotterdamRFS,
     SurvivalTimeToEventPBCR,
     SurvivalTimeToEventFLChain,

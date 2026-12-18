@@ -28,10 +28,13 @@ from .drcosarc import DRCOSARC
 from .general_censoring import GeneralCensoringCSA
 from .survival import ConformalizedSurvivalDistribution
 from .enbpi import EnbPI, bootstrap_indices
+from .jackknife_plus import CVPlus, JackknifePlusAfterBootstrap
 
 from .forecast import ConformalForecastIntervals
 
 __all__ = [
+    "CVPlus",
+    "JackknifePlusAfterBootstrap",
     "GaussianResidualInterval",
     "UncorrectedResidualQuantile",
     "ConformalForecastIntervals",

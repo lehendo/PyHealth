@@ -13,7 +13,7 @@ from .base_dataset import BaseDataset
 
 logger = logging.getLogger(__name__)
 
-__all__ = ["FLChainDataset", "NWTCODataset", "PBCRDataset"]
+__all__ = ["FLChainDataset", "MGUS2Dataset", "NWTCODataset", "PBCRDataset"]
 
 
 class _TabularSurvivalCSV(BaseDataset):
@@ -88,3 +88,17 @@ class PBCRDataset(_TabularSurvivalCSV):
 
     default_table = "pbc_r"
     default_config = "pbc_r.yaml"
+
+
+class MGUS2Dataset(_TabularSurvivalCSV):
+    """Monoclonal gammopathy of undetermined significance, 1,384 patients of Olmsted County (Kyle et al. 2006), R ``survival::mgus2``.
+
+    ``root`` holds ``mgus2.csv``; times are in months. The two competing outcomes are progression to a plasma cell malignancy and death.
+
+    Examples:
+        >>> from pyhealth.datasets import MGUS2Dataset
+        >>> dataset = MGUS2Dataset(root="/data/mgus2", tables=["mgus2"])  # doctest: +SKIP
+    """
+
+    default_table = "mgus2"
+    default_config = "mgus2.yaml"

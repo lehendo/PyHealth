@@ -94,7 +94,7 @@ def prediction_cache_path(params, cache_dir):
 
 def _model_cache_key(params):
     protocol = params["protocol"]
-    member = {"bootstrap": protocol["bootstrap"]} if "bootstrap" in protocol else {}
+    member = {name: protocol[name] for name in ("bootstrap", "cv") if name in protocol}
 
     return Evaluation(
         {
@@ -285,12 +285,44 @@ def _prepare_model_and_splits(
     return params, splits, model
 
 
+def cv_fold_of_row(train, k, seed):
+    """The fold (0..k-1) of every training row, for K-fold cross-validation over patients.
+
+    A fold holds whole patients, so no patient's rows are on both sides of a split; patients are shuffled with ``seed`` and dealt out in turn, so the folds differ in
+    patient count by at most one. ``protocol["cv"]`` is ``{"index", "k"}`` and the model of fold ``index`` trains on the rows outside that fold.
+
+    Examples:
+        >>> class Rows:
+        ...     patient_to_index = {"a": [0, 1], "b": [2], "c": [3], "d": [4, 5]}
+        ...     def __len__(self): return 6
+        >>> folds = cv_fold_of_row(Rows(), 2, seed=0)
+        >>> sorted(set(folds.tolist())), bool(folds[0] == folds[1]), bool(folds[4] == folds[5])
+        ([0, 1], True, True)
+    """
+    owners = train.patient_to_index
+    if int(k) != k or k < 2 or len(owners) < k:
+        raise ValueError("cross-validation needs an integer k >= 2 and at least k patients")
+    patients = sorted(owners, key=str)
+    folds = np.full(len(train), -1, dtype=int)
+    for place, index in enumerate(np.random.default_rng(seed).permutation(len(patients))):
+        folds[list(owners[patients[index]])] = place % k
+    if (folds < 0).any():
+        raise RuntimeError("some training rows belong to no patient")
+    return folds
+
+
 def _training_splits(splits, protocol):
     """The splits a model trains on: an ensemble member gets its bootstrap sample.
 
     ``protocol["bootstrap"]`` is ``{"index", "n_models", "block_size"}``. The member is
     also seeded by its index, so it does not depend on which members were cached.
     """
+    fold = protocol.get("cv")
+    if fold:
+        seed = protocol.get("seed", 0)
+        keep = np.flatnonzero(cv_fold_of_row(splits["train"], fold["k"], seed) != fold["index"])
+        torch.manual_seed(seed * 1000 + 500 + fold["index"])
+        return {**splits, "train": _HeldRows(splits["train"], [int(i) for i in keep])}
     spec = protocol.get("bootstrap")
     if not spec:
         return splits
