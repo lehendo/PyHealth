@@ -28,6 +28,10 @@ the softmax-based ones, so no logits are needed):
   renormalised to sum to one (Zadrozny and Elkan, "Obtaining calibrated
   probability estimates from decision trees and naive Bayesian classifiers",
   ICML 2001; one-vs-rest with normalisation as in Zadrozny and Elkan 2002).
+* ``"venn_abers"``: binary only. The inductive Venn-Abers predictor of Vovk and Petej, "Venn-Abers predictors", UAI 2014 (Algorithm 1 with the
+  model's score as the fixed scoring function, since a trained network is not refit for each hypothesis): for a test score ``s`` an isotonic
+  calibrator is fitted to the calibration scores together with ``(s, 0)`` and then with ``(s, 1)``, giving the pair ``(p0, p1)`` at ``s``. The
+  pair is merged into one probability by the minimax rule for log loss, ``p = p1 / (1 - p0 + p1)`` (the paper's Eq. 10).
 * ``"dirichlet"``: multinomial logistic regression on ``log p`` with an L2
   penalty, i.e. matrix scaling, the Dirichlet calibration family of Kull,
   Perello-Nieto, Kangsepp, Silva Filho, Song, Flach, "Beyond temperature
@@ -45,9 +49,9 @@ from scipy.optimize import minimize_scalar
 from pyhealth.calib.base_classes import SetPredictor
 from pyhealth.calib.utils import prepare_numpy_dataset
 
-__all__ = ["CalibratedMassSet", "CALIBRATORS"]
+__all__ = ["CalibratedMassSet", "CALIBRATORS", "venn_abers_pair"]
 
-CALIBRATORS = ("none", "temperature", "histogram", "dirichlet")
+CALIBRATORS = ("none", "temperature", "histogram", "dirichlet", "venn_abers")
 _FLOOR = 1e-12
 
 
@@ -101,6 +105,49 @@ def _fit_histogram(probs: np.ndarray, labels: np.ndarray, n_bins: int):
     return apply, {"bins": [len(v) for v in values]}
 
 
+def venn_abers_pair(scores: np.ndarray, labels: np.ndarray, score: float) -> tuple[float, float]:
+    """``(p0, p1)`` of the inductive Venn-Abers predictor at one score (Vovk and Petej 2014, Algorithm 1).
+
+    Examples:
+        >>> venn_abers_pair(np.array([0.1, 0.4, 0.6, 0.9]), np.array([0, 0, 1, 1]), 0.5)
+        (0.0, 1.0)
+        >>> p0, p1 = venn_abers_pair(np.array([0.1, 0.4, 0.6, 0.9]), np.array([0, 0, 1, 1]), 0.65)
+        >>> round(p0, 3), p1
+        (0.5, 1.0)
+    """
+    from sklearn.isotonic import IsotonicRegression
+
+    out = []
+    for hypothesis in (0, 1):
+        x = np.append(scores, score)
+        y = np.append(labels, hypothesis).astype(np.float64)
+        calibrator = IsotonicRegression(y_min=0.0, y_max=1.0, increasing=True, out_of_bounds="clip").fit(x, y)
+        out.append(float(calibrator.predict([score])[0]))
+    return out[0], out[1]
+
+
+def _fit_venn_abers(probs: np.ndarray, labels: np.ndarray):
+    if probs.shape[1] != 2:
+        raise ValueError("Venn-Abers calibration here is binary only")
+    scores = np.asarray(probs[:, 1], dtype=np.float64)
+    truth = np.asarray(labels).reshape(-1).astype(int)
+    if len(scores) < 2:
+        raise ValueError("Venn-Abers calibration needs at least two calibration rows")
+
+    def apply(p: np.ndarray) -> np.ndarray:
+        s = np.asarray(p[:, 1], dtype=np.float64)
+        merged = np.empty(len(s))
+        cache = {}
+        for i, value in enumerate(s):                                      # one pair of isotonic fits per distinct score
+            if value not in cache:
+                p0, p1 = venn_abers_pair(scores, truth, value)
+                cache[value] = p1 / (1.0 - p0 + p1)
+            merged[i] = cache[value]
+        return np.stack([1.0 - merged, merged], axis=1)
+
+    return apply, {"n_calibration": int(len(scores)), "base_rate": float(truth.mean())}
+
+
 def _fit_dirichlet(probs: np.ndarray, labels: np.ndarray, c: float):
     from sklearn.linear_model import LogisticRegression
 
@@ -132,8 +179,8 @@ class CalibratedMassSet(SetPredictor):
         model: A trained binary or multiclass classifier with ``y_prob``.
         alpha: Target miscoverage in (0, 1). A single number: the rule has no
             class-conditional form.
-        calibrator: ``"none"``, ``"temperature"`` (default), ``"histogram"`` or
-            ``"dirichlet"``; see the module description.
+        calibrator: ``"none"``, ``"temperature"`` (default), ``"histogram"``,
+            ``"dirichlet"`` or ``"venn_abers"`` (binary only); see the module description.
         n_bins: Equal-mass bins per class for ``"histogram"``. Default 15.
         dirichlet_c: Inverse L2 strength for ``"dirichlet"``. Default 1.0.
         debug: Process fewer calibration batches (testing only).
@@ -195,6 +242,8 @@ class CalibratedMassSet(SetPredictor):
             self._apply, self.fit_info = _fit_temperature(probs, labels)
         elif self.calibrator == "histogram":
             self._apply, self.fit_info = _fit_histogram(probs, labels, self.n_bins)
+        elif self.calibrator == "venn_abers":
+            self._apply, self.fit_info = _fit_venn_abers(probs, labels)
         else:
             self._apply, self.fit_info = _fit_dirichlet(probs, labels, self.dirichlet_c)
 
