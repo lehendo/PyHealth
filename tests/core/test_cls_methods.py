@@ -146,7 +146,7 @@ class TestDtACI(unittest.TestCase):
         errors = float(score > threshold)
         experts = 0.2 + np.array([0.1, 0.3]) * (0.2 - errors)
         method._update(score, errors)
-        np.testing.assert_allclose(method.weights, weights)
+        np.testing.assert_allclose(method.weights, weights / weights.sum())       # kept normalised: only the ratios enter the update, and a raw product underflows on long streams
         np.testing.assert_allclose(method.expert_alpha, experts)
         self.assertAlmostEqual(method.alpha_t, float(weights / weights.sum() @ experts))
         self.assertEqual(len(method._sorted), m + 1)

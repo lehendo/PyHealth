@@ -123,6 +123,9 @@ class TestChunking(TestTransformersModelBase):
             self.model(max_chunks=0)
 
     def test_windows_need_a_fast_tokenizer(self):
+        slow = transformers_model.AutoTokenizer.from_pretrained("hf-internal-testing/tiny-random-bert", use_fast=False)
+        if slow.is_fast:
+            self.skipTest("this transformers version returns a fast tokenizer even when a slow one is requested")
         load = transformers_model.AutoTokenizer.from_pretrained
         with mock.patch.object(
             transformers_model.AutoTokenizer, "from_pretrained",

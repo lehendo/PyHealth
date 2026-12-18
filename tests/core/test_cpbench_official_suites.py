@@ -21,7 +21,8 @@ class TestOfficialSuites(unittest.TestCase):
     def test_the_suites_exist(self):
         self.assertEqual(NAMES, [
             "healthcp_ehr_classification", "healthcp_generation", "healthcp_imaging_classification",
-            "healthcp_multilabel", "healthcp_regression", "healthcp_shift_chestxray14_to_mimic_cxr",
+            "healthcp_multilabel", "healthcp_regression", "healthcp_regression_eicu", "healthcp_regression_mimic3",
+            "healthcp_shift_chestxray14_to_mimic_cxr",
             "healthcp_shift_eicu_midwest",
             "healthcp_shift_eicu_northeast", "healthcp_shift_eicu_south", "healthcp_shift_eicu_west",
             "healthcp_shift_mimic4_temporal", "healthcp_shift_mimic4_to_eicu", "healthcp_signal_classification",
@@ -55,6 +56,7 @@ class TestOfficialSuites(unittest.TestCase):
 
     def test_subgroups_are_every_recorded_attribute(self):
         recorded = {
+            "mimic3": ["sex", "race_ethnicity"],
             "mimic4": ["sex", "age_band", "race_ethnicity"], "eicu": ["sex", "age_band", "race_ethnicity"],
             "ptbxl": ["sex", "age_band"], "chestxray14": ["sex", "age_band"], "tuev": [], "covid19cxr": [], "nsrr_shhs": [], "mimic4_eicu": ["sex", "age_band", "race_ethnicity"], "chestxray14_mimic_cxr": [],
         }
@@ -92,13 +94,16 @@ class TestOfficialSuites(unittest.TestCase):
 
 class TestEICUTask(unittest.TestCase):
     def test_eicu_uses_first_day_in_hospital_mortality(self):
+        """Every eICU classification suite predicts first-day in-hospital mortality; the regression suite predicts the length of stay."""
         used = {
-            entry.task.path
+            name: entry.task.path
             for name in NAMES
             for entry in load_suite(default_suite_path(name)).datasets
             if entry.name == "eicu"
         }
-        self.assertEqual(used, {"pyhealth.tasks.InHospitalMortality24hEICU"})
+        for name, task in used.items():
+            expected = "pyhealth.tasks.LengthOfStayRegressioneICU" if name == "healthcp_regression_eicu" else "pyhealth.tasks.InHospitalMortality24hEICU"
+            self.assertEqual(task, expected, name)
 
 
 class TestFairTuning(unittest.TestCase):
