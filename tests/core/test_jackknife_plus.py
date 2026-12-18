@@ -254,5 +254,50 @@ class TestFolds(unittest.TestCase):
         self.assertEqual(len(keys), 4)
 
 
+class TestSeveralLevels(unittest.TestCase):
+    """One pass for several levels equals one pass per level, and the row matching of the subgroup report."""
+
+    def test_forward_many_equals_forward_per_level(self):
+        rng = np.random.default_rng(3)
+        x, y = rng.normal(size=40), rng.normal(size=40)
+        models = [Line(0.5, 0.2), Line(1.0, -0.3), Line(-0.5, 0.1), Line(0.2, 0.0)]
+        folds = np.arange(40) % 4
+        train = dataset(x, y)
+        levels = [0.05, 0.1, 0.2, 0.3]
+        for variant in ("plus", "minmax"):
+            many = CVPlus(models, folds, alpha=0.1, variant=variant); many.fit(train)
+            out = many.forward_many(levels, **batch(np.array([-1.0, 0.3, 2.0]), np.zeros(3)))
+            for i, level in enumerate(levels):
+                single = CVPlus(models, folds, alpha=level, variant=variant); single.fit(train)
+                np.testing.assert_allclose(out["y_intervals"][:, i, :], single(**batch(np.array([-1.0, 0.3, 2.0])))["y_interval"].numpy(), atol=1e-9)
+        indices = bootstrap_indices(40, n_models=6, random_state=1)
+        ensemble = [Line(s, o) for s, o in ((0.5, 0.2), (1.0, -0.3), (-0.5, 0.1), (0.2, 0.0), (0.9, 0.4), (0.0, -0.2))]
+        many = JackknifePlusAfterBootstrap(ensemble, indices, alpha=0.1); many.fit(train)
+        out = many.forward_many(levels, **batch(np.array([0.5, -2.0]), np.zeros(2)))
+        for i, level in enumerate(levels):
+            single = JackknifePlusAfterBootstrap(ensemble, indices, alpha=level); single.fit(train)
+            np.testing.assert_allclose(out["y_intervals"][:, i, :], single(**batch(np.array([0.5, -2.0])))["y_interval"].numpy(), atol=1e-9)
+
+    def test_infinite_ends_survive_the_batched_levels(self):
+        rng = np.random.default_rng(4)
+        x, y = rng.normal(size=12), rng.normal(size=12)
+        predictor = CVPlus([Line(0.5, 0.2), Line(1.0, -0.3), Line(-0.5, 0.1)], np.arange(12) % 3, alpha=0.1); predictor.fit(dataset(x, y))
+        out = predictor.forward_many([0.01, 0.2], **batch(np.array([0.0]), np.zeros(1)))
+        self.assertTrue(np.isneginf(out["y_intervals"][0, 0, 0]) and np.isposinf(out["y_intervals"][0, 0, 1]))     # 12 rows cannot give a 99 percent interval
+        self.assertTrue(np.isfinite(out["y_intervals"][0, 1]).all())
+
+
+class TestRowMatching(unittest.TestCase):
+    def test_match_rows_patient_by_patient(self):
+        from pyhealth.benchmarks.cpbench.shared.subgroups import _match_rows
+        mine = ["b", "a", "c", "a", "b"]
+        reference = ["a", "a", "b", "b", "c"]
+        permutation = _match_rows(mine, reference)
+        self.assertEqual([mine[i] for i in permutation], reference)
+        self.assertEqual(permutation.tolist(), [1, 3, 0, 4, 2])                         # a patient's k-th row goes to its k-th place
+        self.assertIsNone(_match_rows(["a"], ["b"]))
+        self.assertIsNone(_match_rows(["a", "a"], ["a"]))
+
+
 if __name__ == "__main__":
     unittest.main()

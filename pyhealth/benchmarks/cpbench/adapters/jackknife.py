@@ -10,6 +10,7 @@ import torch
 from pyhealth.benchmarks import Evaluation, Result
 from pyhealth.benchmarks.cpbench.shared.collection import collect_predictions
 from pyhealth.benchmarks.cpbench.shared.evaluation_preparation import (
+    _model_cache_key,
     cv_fold_of_row,
     prediction_cache_path,
     prepare_bootstrap_model,
@@ -17,9 +18,13 @@ from pyhealth.benchmarks.cpbench.shared.evaluation_preparation import (
     require_protocol,
 )
 from pyhealth.benchmarks.cpbench.shared.model_outputs import save_predictions
+from pyhealth.benchmarks.cpbench.shared.reuse import charge, once
 from pyhealth.calib.predictioninterval import CVPlus, bootstrap_indices
 
 from .regression import fit_once, interval_metrics, original_units
+
+#: the levels of the benchmark: the intervals of a redraw are computed for all of them at once and reused by the run of each level
+LEVELS = (0.01, 0.05, 0.1, 0.2)
 
 
 def _group_of_row(train):
@@ -39,6 +44,9 @@ def run(evaluation: Evaluation, cache_dir: Path | None) -> Result:
     evaluation's model trained on its part of the training split, cached like any model (bootstrap members are the same as EnbPI's, so they are shared with it) and
     shared by re-draws, so is the fit of the residuals, which depends on neither the level nor the calibration draw. The calibration split is not used: the training
     split's out-of-sample residuals take its place. For the bootstrap, a model counts as out of bag for a row only if it saw no row of the row's patient.
+
+    A prediction costs a pass over all training residuals, so the test rows of a re-draw are predicted once for every level of :data:`LEVELS` and cached with the
+    fit; the run of each level reads its own column. The saved predictions carry ``patient_id`` so that the subgroup report can match rows to the base model's order.
 
     Examples:
         >>> result = run(evaluation, cache_dir=None)  # doctest: +SKIP
@@ -80,19 +88,30 @@ def run(evaluation: Evaluation, cache_dir: Path | None) -> Result:
     fit_once(predictor, splits["train"], params, cache_dir, others)
     predictor.eval()
     label_key = first.label_keys[0]
+    levels = LEVELS if any(abs(predictor.alpha - level) < 1e-12 for level in LEVELS) else (predictor.alpha,)
+    column = min(range(len(levels)), key=lambda i: abs(levels[i] - predictor.alpha))
 
     def predict_batch(batch):
         arguments = {key: batch[key] for key in (*first.feature_keys, label_key)}
         with torch.no_grad():
-            out = predictor(**arguments)
-        return {
-            "y_true": torch.as_tensor(batch[label_key]).cpu().numpy().reshape(-1),
-            "y_prob": out["y_prob"].detach().cpu().numpy().reshape(-1),
-            "y_interval": out["y_interval"].detach().cpu().numpy(),
-        }
+            out = predictor.forward_many(levels, **arguments)
+        out["patient_id"] = np.asarray([str(p) for p in batch["patient_id"]])
+        return out
 
-    predictions = collect_predictions(splits["test"], params["protocol"].get("batch_size", 32), predict_batch)
-    predictions = original_units(first, label_key, predictions)
+    def predict_test():
+        return collect_predictions(splits["test"], params["protocol"].get("batch_size", 32), predict_batch)
+
+    path = None
+    if cache_dir is not None:
+        spec = {k_: v for k_, v in method_params.items() if k_ != "alpha"}
+        name = Evaluation({"method": type(predictor), "settings": spec, "levels": list(levels), "members": [n_models, block_size, k], "redraw": params["protocol"].get("redraw"), "seed": seed}).id[:32]
+        path = Path(cache_dir) / "cpbench" / "helpers" / _model_cache_key(params) / f"intervals-{name}.pkl"
+    predicted, spent, reused = once(path, predict_test)
+    if reused:
+        charge(spent)
+
+    patient_id = predicted["patient_id"]
+    predictions = original_units(first, label_key, {"y_true": predicted["y_true"], "y_prob": predicted["y_prob"], "y_interval": predicted["y_intervals"][:, column, :]})
     metrics = interval_metrics(predictions["y_true"], predictions["y_prob"], predictions["y_interval"], list(params["metrics"]))
     metadata = {
         "n_models": n_models,
@@ -102,7 +121,7 @@ def run(evaluation: Evaluation, cache_dir: Path | None) -> Result:
     }
     result = Result("success", metrics, metadata)
     if cache_dir is not None:
-        path = prediction_cache_path(dict(evaluation.params), cache_dir)
-        save_predictions(predictions, path)
-        result = replace(result, artifact=path)
+        artifact = prediction_cache_path(dict(evaluation.params), cache_dir)
+        save_predictions({**predictions, "patient_id": patient_id}, artifact)
+        result = replace(result, artifact=artifact)
     return result

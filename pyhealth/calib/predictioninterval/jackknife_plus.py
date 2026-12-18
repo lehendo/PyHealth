@@ -46,6 +46,29 @@ def _bounds(lower: np.ndarray, upper: np.ndarray, alpha: float) -> tuple[np.ndar
     return low, high
 
 
+def _bounds_many(lower: np.ndarray, upper: np.ndarray, alphas) -> np.ndarray:
+    """:func:`_bounds` for several levels at once, ``(len(alphas), batch, 2)``; one partition per side serves every level.
+
+    Examples:
+        >>> rng = np.random.default_rng(0)
+        >>> lower, upper = rng.normal(size=(50, 3)) - 1, rng.normal(size=(50, 3)) + 1
+        >>> many = _bounds_many(lower, upper, [0.1, 0.3])
+        >>> all(np.allclose(many[i].T, _bounds(lower, upper, a)) for i, a in enumerate([0.1, 0.3]))
+        True
+    """
+    n = lower.shape[0]
+    ranks = [conformal_ranks(n, alpha) for alpha in alphas]
+    low_at = sorted({low - 1 for low, _ in ranks if low >= 1})
+    high_at = sorted({high - 1 for _, high in ranks if high <= n})
+    low_part = np.partition(lower, low_at, axis=0) if low_at else None
+    high_part = np.partition(upper, high_at, axis=0) if high_at else None
+    out = np.empty((len(alphas), lower.shape[1], 2))
+    for i, (low, high) in enumerate(ranks):
+        out[i, :, 0] = -np.inf if low < 1 else low_part[low - 1]
+        out[i, :, 1] = np.inf if high > n else high_part[high - 1]
+    return out
+
+
 def _predict_members(members, dataset, debug: bool = False):
     """Every member's predictions ``(models, rows)`` and the true values; the data is read once for all members."""
     predictions, truth = [], []
@@ -94,9 +117,23 @@ class _ResidualEnsemble(SetPredictor):
     def _centers(self, predictions: np.ndarray) -> np.ndarray:  # (models, batch) -> (n, batch)
         raise NotImplementedError
 
-    def _interval(self, predictions: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    def _interval_many(self, predictions: np.ndarray, alphas) -> np.ndarray:  # (models, batch) -> (len(alphas), batch, 2)
         centers = self._centers(predictions)
-        return _bounds(centers - self.errors[:, None], centers + self.errors[:, None], self.alpha)
+        return _bounds_many(centers - self.errors[:, None], centers + self.errors[:, None], alphas)
+
+    def _interval(self, predictions: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        both = self._interval_many(predictions, [self.alpha])[0]
+        return both[:, 0], both[:, 1]
+
+    def forward_many(self, alphas, **kwargs) -> dict:
+        """The outputs of :meth:`forward` for several levels in one pass: ``y_prob``, ``y_true`` (when labelled) and ``y_intervals`` of shape ``(N, len(alphas), 2)``."""
+        self._require_fit()
+        outputs = [member(**kwargs) for member in self.members]
+        predictions = np.stack([o["y_prob"].detach().cpu().numpy().reshape(-1) for o in outputs]).astype(np.float64)
+        out = {"y_prob": predictions.mean(axis=0), "y_intervals": self._interval_many(predictions, list(alphas)).transpose(1, 0, 2)}
+        if "y_true" in outputs[-1]:
+            out["y_true"] = outputs[-1]["y_true"].detach().cpu().numpy().reshape(-1)
+        return out
 
     def forward(self, **kwargs) -> dict[str, torch.Tensor]:
         """Intervals for a batch.
@@ -173,13 +210,17 @@ class CVPlus(_ResidualEnsemble):
     def _centers(self, predictions):
         return predictions[self.fold_of_row]
 
-    def _interval(self, predictions):
+    def _interval_many(self, predictions, alphas):
         if self.variant == "plus":
-            return super()._interval(predictions)
+            return super()._interval_many(predictions, alphas)
         n = len(self.errors)
-        _, high_rank = conformal_ranks(n, self.alpha)
-        spread = np.inf if high_rank > n else np.sort(self.errors)[high_rank - 1]
-        return predictions.min(axis=0) - spread, predictions.max(axis=0) + spread
+        ordered = np.sort(self.errors)
+        out = np.empty((len(alphas), predictions.shape[1], 2))
+        for i, alpha in enumerate(alphas):
+            _, high_rank = conformal_ranks(n, alpha)
+            spread = np.inf if high_rank > n else ordered[high_rank - 1]
+            out[i, :, 0], out[i, :, 1] = predictions.min(axis=0) - spread, predictions.max(axis=0) + spread
+        return out
 
 
 class JackknifePlusAfterBootstrap(_ResidualEnsemble):

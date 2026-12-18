@@ -82,6 +82,33 @@ def _per_row(saved):
     raise ValueError("subgroups apply to prediction sets and prediction intervals")
 
 
+def _match_rows(ids, reference):
+    """The permutation that takes rows listed in ``ids`` order to ``reference`` order, a patient's k-th row matching its k-th row; None if they hold different rows.
+
+    Examples:
+        >>> _match_rows(["b", "a", "a"], ["a", "a", "b"]).tolist()
+        [1, 2, 0]
+        >>> _match_rows(["a", "b"], ["a", "c"]) is None
+        True
+    """
+    ids, reference = [str(i) for i in ids], [str(i) for i in reference]
+    if len(ids) != len(reference):
+        return None
+
+    def keyed(sequence):
+        seen, out = {}, []
+        for item in sequence:
+            out.append((item, seen.get(item, 0)))
+            seen[item] = seen.get(item, 0) + 1
+        return out
+
+    where = {key: place for place, key in enumerate(keyed(ids))}
+    try:
+        return np.array([where[key] for key in keyed(reference)], dtype=int)
+    except KeyError:
+        return None
+
+
 def _same_rows(truth, base, model):
     """Whether the saved rows and the model's test rows carry the same labels."""
     if len(truth) != len(base):
@@ -150,6 +177,19 @@ def run_with_subgroups(evaluation, cache_dir, run) -> "Result":
     )
     base = model.predictions["test"]
     order = saved.get("stream_position_row", slice(None))  # an ordered stream
+    if (
+        "patient_id" in saved
+        and BATCH_PREFIX + "patient_id" in base
+        and not _same_rows(saved["y_true"], base["y_true"][order], model)
+    ):
+        # an adapter that read the test split itself may visit its rows in another order than the saved base outputs: match them patient by patient
+        permutation = _match_rows(saved["patient_id"], base[BATCH_PREFIX + "patient_id"][order])
+        if permutation is not None:
+            rows = len(permutation)
+            saved = {
+                name: values[permutation] if isinstance(values, np.ndarray) and len(values) == rows else values
+                for name, values in saved.items()
+            }
     errors, sizes, names = _per_row(saved)
     if not _same_rows(saved["y_true"], base["y_true"][order], model):
         raise ValueError("subgroups: labels and predictions are for different samples")
