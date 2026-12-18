@@ -520,6 +520,8 @@ from .novelty import (  # noqa: E402  one task per held-out class, for outlier d
 )
 from .survival_tabular import (  # noqa: E402
     SurvivalTimeToEventRotterdamOS,
+    CompetingRisksRotterdam,
+    CompetingRisksPBCR,
     SurvivalTimeToEventRotterdamRFS,
     SurvivalTimeToEventPBCR,
     SurvivalTimeToEventFLChain,

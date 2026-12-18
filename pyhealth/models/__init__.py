@@ -307,3 +307,4 @@ from .multimodal_mimic import (
     UnimodalTransformerEncoder as UnimodalTransformerEncoder,
     forward_fill_impute as forward_fill_impute,
 )
+from .discrete_competing_risks import DeepHitCR as DeepHitCR, MultinomialHazardCR as MultinomialHazardCR, NeuralFineGrayCR as NeuralFineGrayCR  # noqa: E402

@@ -30,6 +30,8 @@ from .base_task import BaseTask
 
 __all__ = [
     "SurvivalTimeToEventRotterdamOS",
+    "CompetingRisksRotterdam",
+    "CompetingRisksPBCR",
     "SurvivalTimeToEventRotterdamRFS",
     "SurvivalTimeToEventPBCR",
     "SurvivalTimeToEventFLChain",
@@ -238,3 +240,34 @@ class SurvivalTimeToEventTCGA(_TabularSurvival):
                 "cohort": str(row.get("cohort", "")),
             }
         ]
+
+
+class CompetingRisksRotterdam(_RotterdamBase):
+    """First event of the Rotterdam cohort as a competing-risks outcome: 1 recurrence, 2 death without a recurrence, 0 censored."""
+
+    task_name = "CompetingRisksRotterdam"
+
+    @staticmethod
+    def outcome(row: dict):
+        recurrence_time, dtime = _number(row.get("rtime")), _number(row.get("dtime"))
+        recur, death = _number(row.get("recur")), _number(row.get("death"))
+        if None in (recurrence_time, dtime, recur, death):
+            return None
+        if recur > 0.5:
+            return recurrence_time, 1.0
+        if death > 0.5:
+            return min(recurrence_time, dtime), 2.0
+        return min(recurrence_time, dtime), 0.0
+
+
+class CompetingRisksPBCR(SurvivalTimeToEventPBCR):
+    """Primary biliary cirrhosis with transplantation and death competing: 1 transplantation, 2 death, 0 censored at the end of follow-up."""
+
+    task_name = "CompetingRisksPBCR"
+
+    @staticmethod
+    def outcome(row: dict):
+        time, status = _number(row.get("time")), _number(row.get("status"))
+        if time is None or status is None or status not in (0.0, 1.0, 2.0):
+            return None
+        return time, float(status)

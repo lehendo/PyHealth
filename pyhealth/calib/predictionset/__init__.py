@@ -50,3 +50,4 @@ from .conditional_calibration import ConditionalCalibration as ConditionalCalibr
 from .online_adaptive import AgACI as AgACI, ConformalPID as ConformalPID, DynamicallyTunedACI as DynamicallyTunedACI  # noqa: E402
 from .sequential_intervals import NexCP as NexCP, SPCI as SPCI
 from .selective import SelectiveLTT as SelectiveLTT  # noqa: E402
+from .competing_risks import CauseSetConformal  # noqa: E402
