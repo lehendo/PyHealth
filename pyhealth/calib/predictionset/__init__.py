@@ -10,11 +10,13 @@ from pyhealth.calib.predictionset.label import LABEL
 from pyhealth.calib.predictionset.label_shift import LabelShift, bbse, em
 from pyhealth.calib.predictionset.rc3p import RC3P
 from pyhealth.calib.predictionset.scrib import SCRIB
+from pyhealth.calib.predictionset.sequential_intervals import NexCP, SPCI
 
 __all__ = [
     "LABEL",
     "RC3P",
     "SCRIB",
+    "SPCI",
     "AdaptiveConformalInference",
     "BaseConformal",
     "ClusterLabel",
@@ -23,6 +25,7 @@ __all__ = [
     "GroupConditionalConformal",
     "LabelShift",
     "NeighborhoodLabel",
+    "NexCP",
     "bbse",
     "em",
 ]
