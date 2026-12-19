@@ -26,6 +26,7 @@ Available Methods
    :nosignatures:
 
    pyhealth.calib.predictionset.BaseConformal
+   pyhealth.calib.predictionset.LearnThenTestDDI
    pyhealth.calib.predictionset.LearnThenTest
    pyhealth.calib.predictionset.LABEL
    pyhealth.calib.predictionset.SCRIB
