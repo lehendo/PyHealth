@@ -311,6 +311,16 @@ def cv_fold_of_row(train, k, seed):
     return folds
 
 
+def _same_vocabularies(samples, processors):
+    """Whether ``samples`` assigns every code and label the index ``processors`` does."""
+    return all(
+        getattr(getattr(samples, kind)[name], table, None) == getattr(saved, table, None)
+        for kind, group in processors.items()
+        for name, saved in group.items()
+        for table in ("code_vocab", "label_vocab")
+    )
+
+
 def _training_splits(splits, protocol):
     """The splits a model trains on: an ensemble member gets its bootstrap sample.
 
@@ -651,11 +661,14 @@ def load_splits(
     if not isinstance(splitter, Split):
         raise TypeError("protocol.split must construct a PyHealth Split")
 
-    if cache_dir is not None and isinstance(dataset, BaseDataset):
-        # Native caches already identify preprocessing by task and training split.
-        # Supplying those same processors explicitly would create a second cache.
-        processors = {}
-    parts = dataset.set_task(task, split=splitter, **processors)
+    # With a native dataset cache, preprocessing is identified by task and training split, so
+    # it is reused. A rebuilt cache need not give every code the same index, though, and a
+    # checkpoint read with other indices silently reads the wrong codes: if the vocabularies
+    # differ from the checkpoint's, its own processors are applied instead.
+    native = cache_dir is not None and isinstance(dataset, BaseDataset)
+    parts = dataset.set_task(task, split=splitter, **({} if native else processors))
+    if native and processors and not _same_vocabularies(parts[0], processors):
+        parts = dataset.set_task(task, split=splitter, **processors)
 
     if tuning:
         return _tuning_splits(parts, redraw, seed)
