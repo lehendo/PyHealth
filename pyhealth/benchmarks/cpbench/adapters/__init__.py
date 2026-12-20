@@ -42,7 +42,9 @@ from pyhealth.calib.predictionset import (
     ConformalPID,
     ClusterLabel,
     ConformalRiskControl,
+    CoDrug,
     CovariateLabel,
+    KMMCP,
     FavMac,
     FixedThreshold,
     CalibratedMassSet,
@@ -62,7 +64,9 @@ from . import (
     anomaly,
     cluster_label,
     competing_risks,
+    codrug,
     covariate_label,
+    kmm_cp,
     enbpi,
     favmac,
     fixed_calibration,
@@ -122,6 +126,8 @@ ADAPTERS = {
     GeneralCensoringCSA: survival,
     ClusterLabel: cluster_label,
     CovariateLabel: covariate_label,
+    CoDrug: codrug,
+    KMMCP: kmm_cp,
     GroupConditionalConformal: group_conditional,
 }
 

@@ -29,7 +29,11 @@ from pyhealth.benchmarks.cpbench.shared.evaluation_preparation import (
 )
 from pyhealth.benchmarks.cpbench.shared.model_outputs import save_predictions
 from pyhealth.benchmarks.cpbench.shared.reuse import charge, once
-from pyhealth.calib.predictionset.covariate import kmm_weights
+from pyhealth.calib.predictionset.covariate import (
+    fit_classifier,
+    kmm_weights,
+    weights_from_classifier,
+)
 
 
 def required_model_outputs(evaluation):
@@ -66,7 +70,10 @@ def run(evaluation: Evaluation, cache_dir: Path | None) -> Result:
     kernel mean matching of the calibration and test embeddings
     (:func:`~pyhealth.calib.predictionset.covariate.kmm_weights`, parameters in
     ``method.options.weight_params``); KMM weights calibration points only, so one
-    threshold is used for all test points. See :ref:`cpbench-covariate-label` for options and examples.
+    threshold is used for all test points. ``weights: logistic`` or ``forest`` instead
+    fits a classifier that tells calibration from test embeddings (Tibshirani et al.
+    2019, Section 2.3; ``weight_params`` may set ``clip`` and scikit-learn options),
+    and each test point keeps its own threshold. See :ref:`cpbench-covariate-label` for options and examples.
 
     Complete example (run from the repository root)::
 
@@ -130,8 +137,10 @@ def run(evaluation: Evaluation, cache_dir: Path | None) -> Result:
     require_protocol(evaluation.params["protocol"], order="dataset", feedback="none")
 
     weights = options.get("weights")
-    if weights not in (None, "kmm"):
-        raise ValueError(f"method.options.weights must be 'kmm', got {weights!r}")
+    if weights not in (None, "kmm", "logistic", "forest"):
+        raise ValueError(
+            f"method.options.weights must be 'kmm', 'logistic' or 'forest', got {weights!r}"
+        )
     if weights is None and "weight_params" in options:
         raise ValueError("method.options.weight_params needs method.options.weights")
 
@@ -155,7 +164,25 @@ def run(evaluation: Evaluation, cache_dir: Path | None) -> Result:
     vocabulary = validate_label_encodings(model, splits)
     batch_size = params["protocol"].get("batch_size", 32)
 
-    predictor = params["method"]["class"](model, **params["method"].get("params", {}))
+    method_kwargs = dict(params["method"].get("params", {}))
+    if weights in ("logistic", "forest"):
+        # Tibshirani et al. 2019, Section 2.3: weights from a classifier that tells the
+        # calibration covariates from the test covariates; one fit serves every level
+        settings = dict(options.get("weight_params") or {})
+        clip = tuple(settings.pop("clip", (0.01, 0.99)))
+        fitted = _fitted_classifier(
+            _extract_embeddings(model, splits["calibration"], batch_size),
+            _extract_embeddings(model, splits["test"], batch_size),
+            weights,
+            settings,
+            cache_dir,
+        )
+        method_kwargs["kde_cal"], method_kwargs["kde_test"] = weights_from_classifier(
+            fitted, clip
+        )
+        has_source_density = True
+
+    predictor = params["method"]["class"](model, **method_kwargs)
 
     rows = None
     if weights == "kmm":
@@ -245,6 +272,25 @@ def _matched_weights(calibration, test, settings, cache_dir, device="cpu"):
         weights, spent, _ = once(path, solve)
     charge(spent)
     return weights
+
+
+def _fitted_classifier(calibration, test, kind, settings, cache_dir):
+    """The calibration-versus-test classifier, fitted once for the runs that share these embeddings."""
+    path = None
+    if cache_dir is not None:
+        digest = hashlib.sha256(repr((kind, sorted(settings.items()))).encode())
+        for array in (calibration, test):
+            array = np.ascontiguousarray(array)
+            digest.update(f"{array.shape}{array.dtype}".encode())
+            digest.update(array.tobytes())
+        path = Path(cache_dir) / "cpbench" / "weights" / f"classifier-{digest.hexdigest()[:40]}.pkl"
+    random_state = settings.get("random_state")
+    kwargs = {k: v for k, v in settings.items() if k != "random_state"}
+    fitted, spent, _ = once(
+        path, lambda: fit_classifier(calibration, test, kind, random_state, **kwargs)
+    )
+    charge(spent)
+    return fitted
 
 
 class _RowEmbeddings:
