@@ -26,6 +26,10 @@ Available Methods
    :nosignatures:
 
    pyhealth.calib.predictionset.BaseConformal
+   pyhealth.calib.predictionset.FixedThreshold
+   pyhealth.calib.predictionset.FixedTopK
+   pyhealth.calib.predictionset.FullSet
+   pyhealth.calib.predictionset.TrivialRandomized
    pyhealth.calib.predictionset.ConformalRiskControl
    pyhealth.calib.predictionset.LABEL
    pyhealth.calib.predictionset.SCRIB
@@ -177,6 +181,34 @@ ConformalRiskControl (Conformal Risk Control)
 .. autoclass:: pyhealth.calib.predictionset.ConformalRiskControl
    :members:
    :undoc-members:
+   :show-inheritance:
+
+FixedThreshold
+--------------
+
+.. autoclass:: pyhealth.calib.predictionset.FixedThreshold
+   :members:
+   :show-inheritance:
+
+FixedTopK
+---------
+
+.. autoclass:: pyhealth.calib.predictionset.FixedTopK
+   :members:
+   :show-inheritance:
+
+FullSet
+-------
+
+.. autoclass:: pyhealth.calib.predictionset.FullSet
+   :members:
+   :show-inheritance:
+
+TrivialRandomized
+-----------------
+
+.. autoclass:: pyhealth.calib.predictionset.TrivialRandomized
+   :members:
    :show-inheritance:
 
 Helper Functions
