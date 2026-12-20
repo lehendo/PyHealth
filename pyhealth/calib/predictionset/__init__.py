@@ -23,6 +23,7 @@ from pyhealth.calib.predictionset.sanity import (
 from pyhealth.calib.predictionset.scrib import SCRIB
 
 __all__ = [
+    "MCDropout",
     "CalibratedMassSet",
     "AdaptiveConformalInference",
     "LABEL",
@@ -51,3 +52,4 @@ from .online_adaptive import AgACI as AgACI, ConformalPID as ConformalPID, Dynam
 from .sequential_intervals import NexCP as NexCP, SPCI as SPCI
 from .selective import SelectiveLTT as SelectiveLTT  # noqa: E402
 from .competing_risks import CauseSetConformal  # noqa: E402
+from .mc_dropout import MCDropout as MCDropout  # noqa: E402

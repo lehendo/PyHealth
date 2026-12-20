@@ -8,6 +8,7 @@ from pyhealth.benchmarks.cpbench.shared.subgroups import run_with_subgroups
 from pyhealth.benchmarks.cpbench.shared.worst_slab import run_with_worst_slab
 from pyhealth.calib.generation import ConformalLanguageModeling
 from pyhealth.calib.predictioninterval import (
+    MCDropoutInterval,
     GaussianResidualInterval,
     UncorrectedResidualQuantile,
     ConformalForecastIntervals,
@@ -23,6 +24,7 @@ from pyhealth.calib.predictioninterval import (
 )
 from pyhealth.calib.outlier import ConformalOutlierDetector
 from pyhealth.calib.predictionset import (
+    MCDropout,
     LABEL,
     RC3P,
     SCRIB,
@@ -67,6 +69,7 @@ from . import (
     generation,
     group_conditional,
     jackknife,
+    mc_dropout,
     multilabel,
     online,
     regression,
@@ -112,6 +115,8 @@ ADAPTERS = {
     DRCOSARC: survival,
     EnbPI: enbpi,
     CVPlus: jackknife,
+    MCDropout: mc_dropout,
+    MCDropoutInterval: mc_dropout,
     JackknifePlusAfterBootstrap: jackknife,
     ConformalLanguageModeling: generation,
     GeneralCensoringCSA: survival,

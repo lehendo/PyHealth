@@ -32,7 +32,7 @@ from .jackknife_plus import CVPlus, JackknifePlusAfterBootstrap
 
 from .forecast import ConformalForecastIntervals
 
-__all__ = [
+__all__ = ["MCDropoutInterval", 
     "CVPlus",
     "JackknifePlusAfterBootstrap",
     "GaussianResidualInterval",
@@ -283,3 +283,4 @@ class ConformalizedQuantileRegressor(_IntervalPredictor):
 
 
 from .baselines import GaussianResidualInterval, UncorrectedResidualQuantile  # noqa: E402  (they subclass _IntervalPredictor)
+from .mc_dropout import MCDropoutInterval  # noqa: E402  (imports pyhealth.datasets)
