@@ -8,11 +8,13 @@ from pyhealth.calib.predictionset.group_conditional import GroupConditionalConfo
 from pyhealth.calib.predictionset.label import LABEL
 from pyhealth.calib.predictionset.label_shift import LabelShift, bbse, em
 from pyhealth.calib.predictionset.rc3p import RC3P
+from pyhealth.calib.predictionset.rlcp import RLCP
 from pyhealth.calib.predictionset.scrib import SCRIB
 
 __all__ = [
     "LABEL",
     "RC3P",
+    "RLCP",
     "SCRIB",
     "BaseConformal",
     "ClusterLabel",
