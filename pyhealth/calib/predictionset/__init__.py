@@ -8,6 +8,11 @@ from pyhealth.calib.predictionset.favmac import FavMac
 from pyhealth.calib.predictionset.group_conditional import GroupConditionalConformal
 from pyhealth.calib.predictionset.label import LABEL
 from pyhealth.calib.predictionset.label_shift import LabelShift, bbse, em
+from pyhealth.calib.predictionset.online_adaptive import (
+    AgACI,
+    ConformalPID,
+    DynamicallyTunedACI,
+)
 from pyhealth.calib.predictionset.rc3p import RC3P
 from pyhealth.calib.predictionset.scrib import SCRIB
 
@@ -16,9 +21,12 @@ __all__ = [
     "RC3P",
     "SCRIB",
     "AdaptiveConformalInference",
+    "AgACI",
     "BaseConformal",
     "ClusterLabel",
+    "ConformalPID",
     "CovariateLabel",
+    "DynamicallyTunedACI",
     "FavMac",
     "GroupConditionalConformal",
     "LabelShift",
