@@ -114,13 +114,14 @@ class MCDropoutInterval(torch.nn.Module):
         self.noise_variance = fit_noise_variance(np.concatenate(samples, axis=1), np.concatenate(truth))
 
     def forward(self, **kwargs) -> dict[str, torch.Tensor]:
-        """``y_prob`` (the predictive mean) and ``y_interval`` (lower, upper)."""
+        """``y_prob`` (the predictive mean), ``y_std`` (the predictive standard deviation) and ``y_interval`` (lower, upper)."""
         if self.noise_variance is None:
             raise RuntimeError("call calibrate(cal_dataset) first")
         samples = self.sample_predictions(**kwargs)
         mean = samples.mean(0)
         spread = torch.sqrt(samples.var(0, unbiased=False) + self.noise_variance) * float(norm.ppf(1 - self.alpha / 2))
-        out = {"y_prob": mean.reshape(-1, 1), "y_interval": torch.stack([mean - spread, mean + spread], dim=1)}
+        std = torch.sqrt(samples.var(0, unbiased=False) + self.noise_variance)
+        out = {"y_prob": mean.reshape(-1, 1), "y_std": std, "y_interval": torch.stack([mean - spread, mean + spread], dim=1)}
         label_key = self.model.label_keys[0]
         if label_key in kwargs:
             out["y_true"] = kwargs[label_key].to(mean.device)

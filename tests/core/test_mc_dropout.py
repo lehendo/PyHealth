@@ -110,6 +110,35 @@ class TestMCDropoutInterval(unittest.TestCase):
 
 
 class TestAdapter(unittest.TestCase):
+    def test_the_passes_are_shared_between_levels(self):
+        import tempfile
+        from unittest import mock
+
+        from examples.cpbench.synthetic_data import SyntheticDataset, SyntheticTask
+        from pyhealth.benchmarks import Evaluation
+        from pyhealth.benchmarks.cpbench import CPBench
+        from pyhealth.datasets import PatientSplit
+
+        def evaluation(alpha):
+            return Evaluation({
+                "dataset": {"class": SyntheticDataset, "params": {"seed": 5, "mode": "multiclass"}},
+                "task": {"class": SyntheticTask, "params": {"mode": "multiclass"}},
+                "model": {"class": MLP, "params": {"embedding_dim": 8, "hidden_dim": 8}, "training": {"epochs": 1}},
+                "method": {"class": MCDropout, "params": {"alpha": alpha, "passes": 5, "head_epochs": 2, "random_state": 17}},
+                "metrics": ["accuracy", "set_size"],
+                "protocol": {"split": {"class": PatientSplit, "params": {"ratios": [0.4, 0.4, 0.2], "seed": 5}},
+                             "seed": 17, "batch_size": 16, "device": "cpu", "order": "dataset", "feedback": "none"},
+            })
+
+        with tempfile.TemporaryDirectory() as cache:
+            wide, narrow = evaluation(0.01), evaluation(0.5)
+            first = CPBench().evaluate([wide], cache_dir=cache)[wide]
+            with mock.patch.object(MCDropout, "sample_probabilities", side_effect=AssertionError("sampled again")):
+                second = CPBench().evaluate([narrow], cache_dir=cache)[narrow]
+        self.assertEqual((first.status, second.status), ("success", "success"), second.metadata)
+        self.assertEqual(first.metrics["accuracy"], second.metrics["accuracy"])
+        self.assertGreater(first.metrics["set_size"], second.metrics["set_size"])
+
     def test_benchmark_runs_the_baseline_end_to_end(self):
         from examples.cpbench.synthetic_data import SyntheticDataset, SyntheticTask
         from pyhealth.benchmarks import Evaluation
