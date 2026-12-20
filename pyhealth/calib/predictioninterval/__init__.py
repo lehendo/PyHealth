@@ -26,8 +26,10 @@ from pyhealth.models import BaseModel
 
 __all__ = [
     "ConformalizedQuantileRegressor",
+    "EnbPI",
     "NormalizedResidualRegressor",
     "SplitConformalRegressor",
+    "bootstrap_indices",
 ]
 
 
@@ -290,3 +292,4 @@ class ConformalizedQuantileRegressor(_IntervalPredictor):
         return low - self.q, high + self.q
 
 
+from .enbpi import EnbPI, bootstrap_indices  # imports this package
