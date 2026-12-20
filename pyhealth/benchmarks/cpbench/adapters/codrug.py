@@ -65,7 +65,8 @@ def run(evaluation: Evaluation, cache_dir: Path | None) -> Result:
         >>> result = run(evaluation, cache_dir=None)  # doctest: +SKIP
     """
     options = evaluation.params["method"].get("options", {})
-    if options:
+    # CPBench adds an empty calibration_kwargs to every method; none is supported here
+    if set(options) - {"calibration_kwargs"} or options.get("calibration_kwargs"):
         raise TypeError(f"unsupported method options: {sorted(options)}")
     require_protocol(evaluation.params["protocol"], order="dataset", feedback="none")
 

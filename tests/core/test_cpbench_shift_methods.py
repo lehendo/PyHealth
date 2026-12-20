@@ -122,6 +122,14 @@ class TestShiftMethods(unittest.TestCase):
         self.assert_matches(result, sets, truth)
         self.assert_matches(cached, sets, truth)
 
+    def test_the_empty_calibration_kwargs_cpbench_adds_are_accepted(self):
+        for method, params in ((CoDrug, {"folds": 3}), (KMMCP, {"permutations": 5})):
+            ev = make(method, params, options={"calibration_kwargs": {}})
+            result = CPBench().evaluate([ev])[ev]
+            self.assertEqual(result.status, "success", result.metadata)
+        with self.assertRaises(TypeError):
+            kmm_cp.run(make(KMMCP, options={"calibration_kwargs": {"cal_weights": 1}}), None)
+
     def test_unknown_options_and_weights_are_rejected(self):
         with self.assertRaises(TypeError):
             kmm_cp.run(make(KMMCP, options={"weights": "kmm"}), None)
