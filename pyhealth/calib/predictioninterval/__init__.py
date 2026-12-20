@@ -28,6 +28,7 @@ __all__ = [
     "DRCOSARC",
     "ConformalizedQuantileRegressor",
     "ConformalizedSurvivalDistribution",
+    "GeneralCensoringCSA",
     "NormalizedResidualRegressor",
     "SplitConformalRegressor",
 ]
@@ -293,4 +294,5 @@ class ConformalizedQuantileRegressor(_IntervalPredictor):
 
 
 from .drcosarc import DRCOSARC  # imports this package
+from .general_censoring import GeneralCensoringCSA  # imports this package
 from .survival import ConformalizedSurvivalDistribution  # imports this package
