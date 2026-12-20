@@ -26,8 +26,10 @@ from pyhealth.models import BaseModel
 
 __all__ = [
     "ConformalizedQuantileRegressor",
+    "GaussianResidualInterval",
     "NormalizedResidualRegressor",
     "SplitConformalRegressor",
+    "UncorrectedResidualQuantile",
 ]
 
 
@@ -290,3 +292,7 @@ class ConformalizedQuantileRegressor(_IntervalPredictor):
         return low - self.q, high + self.q
 
 
+from .baselines import (  # imports this package
+    GaussianResidualInterval,
+    UncorrectedResidualQuantile,
+)
