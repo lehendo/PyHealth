@@ -197,6 +197,7 @@ from .survival_moe import (
 )
 from .adjustable_survival_moe import AdjustableSurvivalMoE as AdjustableSurvivalMoE
 from .cet import CET as CET
+from .discrete_competing_risks import DeepHitCR as DeepHitCR, MultinomialHazardCR as MultinomialHazardCR, NeuralFineGrayCR as NeuralFineGrayCR
 from .trajsurv import TrajSurv as TrajSurv
 from .temporalscl import (
     TemporalSCL as TemporalSCL,
