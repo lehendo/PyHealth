@@ -2,6 +2,7 @@
 
 from pyhealth.calib.predictionset.base_conformal import BaseConformal
 from pyhealth.calib.predictionset.cluster import ClusterLabel, NeighborhoodLabel
+from pyhealth.calib.predictionset.competing_risks import CauseSetConformal
 from pyhealth.calib.predictionset.covariate import CovariateLabel
 from pyhealth.calib.predictionset.favmac import FavMac
 from pyhealth.calib.predictionset.group_conditional import GroupConditionalConformal
@@ -15,6 +16,7 @@ __all__ = [
     "RC3P",
     "SCRIB",
     "BaseConformal",
+    "CauseSetConformal",
     "ClusterLabel",
     "CovariateLabel",
     "FavMac",
