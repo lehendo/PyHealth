@@ -1,8 +1,13 @@
 """KMM-CP: kernel mean matching weights and one shared weighted quantile."""
 
+import json
+import os
+import pickle
 from copy import deepcopy
 from dataclasses import replace
 from pathlib import Path
+
+import numpy as np
 
 from pyhealth.benchmarks import Evaluation, Result
 from pyhealth.benchmarks.cpbench.adapters.covariate_label import _extract_embeddings
@@ -72,16 +77,27 @@ def run(evaluation: Evaluation, cache_dir: Path | None) -> Result:
     cal = _extract_embeddings(model, splits["calibration"], batch_size)
     test = _extract_embeddings(model, splits["test"], batch_size)
     settings = {k: method_params[k] for k in _SETTINGS if k in method_params}
-    weights, _ = solve_once(
-        cache_path(cache_dir, "kmmcp", settings, cal, test),
-        lambda: gpu_or_cpu(
+    if "bandwidth_multipliers" in settings:  # kmm_cp_weights calls them multipliers
+        settings["multipliers"] = settings.pop("bandwidth_multipliers")
+
+    def solve():
+        stage = os.environ.get("CPBENCH_KMM_STAGE")  # a shared folder, for problems too big for these GPUs
+        if stage and len(cal) >= int(os.environ.get("CPBENCH_KMM_STAGE_MIN_N", 70000)):
+            stem = cache_path(".", "kmmcp", settings, cal, test).stem
+            result = Path(stage) / f"{stem}.result.pkl"
+            if result.exists():  # solved elsewhere (a larger GPU) and brought back
+                with open(result, "rb") as file:
+                    return pickle.load(file)[0]
+            np.savez(Path(stage) / f"{stem}.npz", cal=cal, test=test, settings=json.dumps(settings, default=list))
+            raise RuntimeError(f"KMM problem of {len(cal)} calibration points staged for a larger GPU: {stem}")
+        return gpu_or_cpu(
             lambda name: kmm_cp_weights(
                 cal, test, device=None if name == "cpu" else name, **settings
             ),
             device,
-        ),
-        device,
-    )
+        )
+
+    weights, _ = solve_once(cache_path(cache_dir, "kmmcp", settings, cal, test), solve, device)
     predictor = params["method"]["class"](model, **method_params)
     predictor.calibrate(
         splits["calibration"], cal_embeddings=cal, test_embeddings=test, cal_weights=weights

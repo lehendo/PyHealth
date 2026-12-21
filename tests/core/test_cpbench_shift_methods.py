@@ -100,7 +100,8 @@ class TestShiftMethods(unittest.TestCase):
         self.assert_matches(result, sets, truth)
 
     def test_codrug_on_embeddings_and_mondrian_kmm_cp_run(self):
-        for ev in (make(CoDrug, {"folds": 3, "input": "embed"}), make(KMMCP, {"mondrian": True, "permutations": 5})):
+        for ev in (make(CoDrug, {"folds": 3, "input": "embed"}), make(KMMCP, {"mondrian": True, "permutations": 5}),
+                   make(KMMCP, {"permutations": 5, "bandwidth_multipliers": (1.0,)})):
             result = CPBench().evaluate([ev])[ev]
             self.assertEqual(result.status, "success", result.metadata)
 
