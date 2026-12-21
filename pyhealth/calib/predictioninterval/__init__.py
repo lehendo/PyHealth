@@ -25,6 +25,7 @@ from pyhealth.calib.utils import prepare_numpy_dataset
 from pyhealth.models import BaseModel
 
 __all__ = [
+    "ConformalForecastIntervals",
     "ConformalizedQuantileRegressor",
     "NormalizedResidualRegressor",
     "SplitConformalRegressor",
@@ -290,3 +291,4 @@ class ConformalizedQuantileRegressor(_IntervalPredictor):
         return low - self.q, high + self.q
 
 
+from .forecast import ConformalForecastIntervals  # imports this package
