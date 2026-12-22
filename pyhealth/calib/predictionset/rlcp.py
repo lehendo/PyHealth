@@ -165,7 +165,7 @@ class RLCP(SetPredictor):
             self._prototype_rng = np.random.default_rng(self._prototype_seed)
         return self
 
-    def forward(self, **kwargs) -> dict[str, torch.Tensor]:
+    def _predict(self, **kwargs) -> dict[str, torch.Tensor]:
         if self.cal_scores_ is None:
             raise RuntimeError("RLCP must be calibrated before inference. Call calibrate() first.")
         pred = self.model(**{**kwargs, "embed": True})
