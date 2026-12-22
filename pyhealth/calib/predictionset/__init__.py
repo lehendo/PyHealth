@@ -35,6 +35,7 @@ from pyhealth.calib.predictionset.sanity import (
 from pyhealth.calib.predictionset.scrib import SCRIB
 from pyhealth.calib.predictionset.sequential_intervals import NexCP, SPCI
 from pyhealth.calib.predictionset.selective import SelectiveLTT
+from pyhealth.calib.predictionset.sequential_intervals import SPCI, NexCP
 
 __all__ = [
     "CALIBRATORS",

@@ -79,7 +79,7 @@ class _SequentialIntervals(AdaptiveConformalInference):
     def _observe(self, residual: float) -> None:
         self._history.append(float(residual))
 
-    def forward(self, **kwargs):
+    def _predict(self, **kwargs):
         if self._history is None:
             raise RuntimeError(f"{type(self).__name__} must be calibrated before forward")
         labels = kwargs.pop(self.label_key, None)
