@@ -46,6 +46,7 @@ Available Methods
    pyhealth.calib.predictionset.CauseSetConformal
    pyhealth.calib.predictionset.ConditionalCalibration
    pyhealth.calib.predictionset.ConformalRiskControl
+   pyhealth.calib.predictionset.LearnThenTest
    pyhealth.calib.predictionset.LABEL
    pyhealth.calib.predictionset.SCRIB
    pyhealth.calib.predictionset.FavMac
@@ -232,6 +233,10 @@ ConformalRiskControl (Conformal Risk Control)
 ---------------------------------------------
 
 .. autoclass:: pyhealth.calib.predictionset.ConformalRiskControl
+LearnThenTest (Learn then Test)
+-------------------------------
+
+.. autoclass:: pyhealth.calib.predictionset.LearnThenTest
    :members:
    :undoc-members:
    :show-inheritance:
