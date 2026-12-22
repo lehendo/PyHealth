@@ -50,3 +50,10 @@ JackknifePlusAfterBootstrap
 .. autoclass:: pyhealth.calib.predictioninterval.JackknifePlusAfterBootstrap
    :members:
    :show-inheritance:
+
+DRCOSARC
+--------
+
+.. autoclass:: pyhealth.calib.predictioninterval.DRCOSARC
+   :members:
+   :show-inheritance:

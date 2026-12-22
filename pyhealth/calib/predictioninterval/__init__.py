@@ -26,6 +26,7 @@ from pyhealth.models import BaseModel
 
 __all__ = [
     "CVPlus",
+    "DRCOSARC",
     "ConformalizedQuantileRegressor",
     "ConformalizedSurvivalDistribution",
     "EnbPI",
@@ -295,6 +296,7 @@ class ConformalizedQuantileRegressor(_IntervalPredictor):
         return low - self.q, high + self.q
 
 
+from .drcosarc import DRCOSARC  # imports this package
 from .survival import ConformalizedSurvivalDistribution  # imports this package
 from .enbpi import EnbPI, bootstrap_indices  # imports this package
 from .jackknife_plus import CVPlus, JackknifePlusAfterBootstrap  # imports this package
