@@ -42,6 +42,9 @@ Available Methods
    pyhealth.calib.predictionset.BaseConformal
    pyhealth.calib.predictionset.NexCP
    pyhealth.calib.predictionset.SPCI
+   pyhealth.calib.predictionset.AgACI
+   pyhealth.calib.predictionset.ConformalPID
+   pyhealth.calib.predictionset.DynamicallyTunedACI
    pyhealth.calib.predictionset.AdaptiveConformalInference
    pyhealth.calib.predictionset.CalibratedMassSet
    pyhealth.calib.predictionset.CALIBRATORS
@@ -263,6 +266,27 @@ SPCI
 ----
 
 .. autoclass:: pyhealth.calib.predictionset.SPCI
+   :members:
+   :show-inheritance:
+
+AgACI
+-----
+
+.. autoclass:: pyhealth.calib.predictionset.AgACI
+   :members:
+   :show-inheritance:
+
+ConformalPID
+------------
+
+.. autoclass:: pyhealth.calib.predictionset.ConformalPID
+   :members:
+   :show-inheritance:
+
+DynamicallyTunedACI
+-------------------
+
+.. autoclass:: pyhealth.calib.predictionset.DynamicallyTunedACI
    :members:
    :show-inheritance:
 
