@@ -37,6 +37,10 @@ __all__ = [
     "NormalizedResidualRegressor",
     "SplitConformalRegressor",
     "bootstrap_indices",
+    "GaussianResidualInterval",
+    "NormalizedResidualRegressor",
+    "SplitConformalRegressor",
+    "UncorrectedResidualQuantile",
 ]
 
 
@@ -306,3 +310,7 @@ from .enbpi import EnbPI, bootstrap_indices  # imports this package
 from .jackknife_plus import CVPlus, JackknifePlusAfterBootstrap  # imports this package
 from .forecast import ConformalForecastIntervals  # imports this package
 from .mc_dropout import MCDropoutInterval  # imports this package
+from .baselines import (  # imports this package
+    GaussianResidualInterval,
+    UncorrectedResidualQuantile,
+)
