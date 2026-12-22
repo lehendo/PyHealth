@@ -66,5 +66,9 @@ GeneralCensoringCSA
 -------------------
 
 .. autoclass:: pyhealth.calib.predictioninterval.GeneralCensoringCSA
+MCDropoutInterval
+-----------------
+
+.. autoclass:: pyhealth.calib.predictioninterval.MCDropoutInterval
    :members:
    :show-inheritance:

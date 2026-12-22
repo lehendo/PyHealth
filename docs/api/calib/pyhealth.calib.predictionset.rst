@@ -48,6 +48,7 @@ Available Methods
    pyhealth.calib.predictionset.ConformalRiskControl
    pyhealth.calib.predictionset.LearnThenTestDDI
    pyhealth.calib.predictionset.LearnThenTest
+   pyhealth.calib.predictionset.MCDropout
    pyhealth.calib.predictionset.LABEL
    pyhealth.calib.predictionset.SCRIB
    pyhealth.calib.predictionset.FavMac
@@ -240,6 +241,13 @@ LearnThenTest (Learn then Test)
 .. autoclass:: pyhealth.calib.predictionset.LearnThenTest
    :members:
    :undoc-members:
+   :show-inheritance:
+
+MCDropout
+---------
+
+.. autoclass:: pyhealth.calib.predictionset.MCDropout
+   :members:
    :show-inheritance:
 
 Helper Functions

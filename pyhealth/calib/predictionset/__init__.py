@@ -16,6 +16,7 @@ from pyhealth.calib.predictionset.group_conditional import GroupConditionalConfo
 from pyhealth.calib.predictionset.label import LABEL
 from pyhealth.calib.predictionset.label_shift import LabelShift, bbse, em
 from pyhealth.calib.predictionset.ltt import LearnThenTest
+from pyhealth.calib.predictionset.mc_dropout import MCDropout
 from pyhealth.calib.predictionset.rc3p import RC3P
 from pyhealth.calib.predictionset.scrib import SCRIB
 
@@ -39,6 +40,7 @@ __all__ = [
     "LabelShift",
     "LearnThenTest",
     "LearnThenTestDDI",
+    "MCDropout",
     "NeighborhoodLabel",
     "bbse",
     "em",

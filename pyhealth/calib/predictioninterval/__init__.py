@@ -33,6 +33,7 @@ __all__ = [
     "EnbPI",
     "JackknifePlusAfterBootstrap",
     "GeneralCensoringCSA",
+    "MCDropoutInterval",
     "NormalizedResidualRegressor",
     "SplitConformalRegressor",
     "bootstrap_indices",
@@ -304,3 +305,4 @@ from .survival import ConformalizedSurvivalDistribution  # imports this package
 from .enbpi import EnbPI, bootstrap_indices  # imports this package
 from .jackknife_plus import CVPlus, JackknifePlusAfterBootstrap  # imports this package
 from .forecast import ConformalForecastIntervals  # imports this package
+from .mc_dropout import MCDropoutInterval  # imports this package
