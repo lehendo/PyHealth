@@ -305,7 +305,7 @@ class AgACI(AdaptiveConformalInference):
         self._scores.append(score)
         insort(self._sorted, score)
 
-    def forward(self, **kwargs):
+    def _predict(self, **kwargs):
         """Predict row by row, updating after each row when labels are passed; ``y_interval`` is ``[lower, upper]`` per row and ``alpha_t`` the mean expert level."""
         import torch
 
