@@ -50,6 +50,10 @@ Available Methods
    pyhealth.calib.predictionset.CALIBRATORS
    pyhealth.calib.predictionset.CauseSetConformal
    pyhealth.calib.predictionset.ConditionalCalibration
+   pyhealth.calib.predictionset.FixedThreshold
+   pyhealth.calib.predictionset.FixedTopK
+   pyhealth.calib.predictionset.FullSet
+   pyhealth.calib.predictionset.TrivialRandomized
    pyhealth.calib.predictionset.ConformalRiskControl
    pyhealth.calib.predictionset.LearnThenTestDDI
    pyhealth.calib.predictionset.LearnThenTest
@@ -302,6 +306,31 @@ RLCP
 ----
 
 .. autoclass:: pyhealth.calib.predictionset.RLCP
+FixedThreshold
+--------------
+
+.. autoclass:: pyhealth.calib.predictionset.FixedThreshold
+   :members:
+   :show-inheritance:
+
+FixedTopK
+---------
+
+.. autoclass:: pyhealth.calib.predictionset.FixedTopK
+   :members:
+   :show-inheritance:
+
+FullSet
+-------
+
+.. autoclass:: pyhealth.calib.predictionset.FullSet
+   :members:
+   :show-inheritance:
+
+TrivialRandomized
+-----------------
+
+.. autoclass:: pyhealth.calib.predictionset.TrivialRandomized
    :members:
    :show-inheritance:
 
