@@ -422,6 +422,7 @@ API Reference
     models/pyhealth.models.LogisticHazard
     models/pyhealth.models.SequenceEmbeddingModel
     models/pyhealth.models.VisionEmbeddingModel
+    models/pyhealth.models.DynUNet
     models/pyhealth.models.TextEmbedding
     models/pyhealth.models.BIOT
     models/pyhealth.models.LaBraM
