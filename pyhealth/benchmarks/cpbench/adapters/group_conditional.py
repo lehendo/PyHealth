@@ -1,55 +1,75 @@
-"""Group-conditional prediction sets using a subgroup field of each sample."""
+"""Group-conditional calibration: one threshold per subgroup of the calibration set."""
 
 from copy import deepcopy
 from dataclasses import replace
 from pathlib import Path
 
-import torch
-
 from pyhealth.benchmarks import Evaluation, Result
 from pyhealth.benchmarks.cpbench.shared.classification import (
+    BATCH_PREFIX,
+    predict_classification_sets,
+    require_classification_model,
     score_multiclass_predictions,
     validate_label_encodings,
     validate_multiclass_predictions,
 )
-from pyhealth.benchmarks.cpbench.shared.collection import collect_predictions
 from pyhealth.benchmarks.cpbench.shared.evaluation_preparation import (
-    load_sample_field,
     prediction_cache_path,
     prepare_evaluation,
     require_protocol,
 )
 from pyhealth.benchmarks.cpbench.shared.model_outputs import save_predictions
 
+DEFAULT_GROUP_KEY = "subgroup"
+
+
+def group_key(evaluation) -> str:
+    """Name of the sample field that holds each sample's group.
+
+    Examples:
+        >>> from types import SimpleNamespace
+        >>> group_key(SimpleNamespace(params={"method": {"params": {"group_key": "site"}}}))
+        'site'
+        >>> group_key(SimpleNamespace(params={"method": {}}))
+        'subgroup'
+    """
+    return evaluation.params["method"].get("params", {}).get(
+        "group_key", DEFAULT_GROUP_KEY
+    )
+
 
 def required_model_outputs(evaluation):
     """Declare the base outputs required by this adapter.
 
+    The group of every calibration and test sample is requested as a batch field,
+    so cached runs can serve it without reloading the dataset.
+
     Examples:
         >>> from types import SimpleNamespace
-        >>> ev = SimpleNamespace(params={"method": {"class": dict}})
-        >>> required_model_outputs(ev)
-        {'calibration': ('y_prob',), 'test': ('y_prob',)}
+        >>> ev = SimpleNamespace(params={"method": {"params": {"group_key": "site"}}})
+        >>> required_model_outputs(ev)["test"]
+        ('y_prob', 'batch:site')
     """
-    return {"calibration": ("y_prob",), "test": ("y_prob",)}
+    field = BATCH_PREFIX + group_key(evaluation)
+
+    return {"calibration": ("y_prob", field), "test": ("y_prob", field)}
 
 
 def run(evaluation: Evaluation, cache_dir: Path | None) -> Result:
-    """Calibrate GroupConditionalConformal on the subgroups of calibration samples.
+    """Calibrate one threshold per group and score the resulting prediction sets.
 
-    Requires a multiclass model and a raw sample field, named by the method's
-    ``group_key`` (default ``"subgroup"``), in the calibration and test samples.
-    CPBench supplies scores, labels and groups to ``calibrate`` and the test
-    groups to ``forward``, so ``method.options`` takes no calibration arguments.
-    Execution uses dataset order without feedback.
-    See :ref:`cpbench-group-conditional` for configuration and a complete example.
+    The group of each sample is read from the sample field named by the method's
+    ``group_key`` parameter (default ``"subgroup"``). That field must exist on
+    every sample of the task's dataset; it need not be a model feature. A missing
+    field fails the evaluation. The result's metadata reports the group key, the
+    calibrated threshold of every group, the marginal fallback threshold, and how
+    many test rows belonged to a group never seen at calibration (these fall back
+    to the marginal threshold). ``method.options`` accepts only
+    ``calibration_kwargs``. Execution uses dataset order without test feedback.
 
     Complete example (run from the repository root)::
 
-        from examples.cpbench.synthetic_data import (
-            GroupedSyntheticDataset,
-            SyntheticTask,
-        )
+        from examples.cpbench.synthetic_data import SyntheticDataset, SyntheticTask
         from pyhealth.benchmarks import Evaluation
         from pyhealth.benchmarks.cpbench import CPBench
         from pyhealth.calib.predictionset import GroupConditionalConformal
@@ -57,8 +77,11 @@ def run(evaluation: Evaluation, cache_dir: Path | None) -> Result:
         from pyhealth.models import MLP
 
         evaluation = Evaluation({
-            # Each sample has a raw "subgroup" field ("a" or "b") outside the schemas.
-            "dataset": {"class": GroupedSyntheticDataset, "params": {"seed": 5}},
+            # groups=3 adds a text "group" field to every sample.
+            "dataset": {
+                "class": SyntheticDataset,
+                "params": {"seed": 5, "mode": "multiclass", "groups": 3},
+            },
             "task": {"class": SyntheticTask, "params": {"mode": "multiclass"}},
             "model": {
                 "class": MLP,
@@ -67,7 +90,8 @@ def run(evaluation: Evaluation, cache_dir: Path | None) -> Result:
             },
             "method": {
                 "class": GroupConditionalConformal,
-                "params": {"alpha": {"a": 0.1, "b": 0.2}, "random_state": 17},
+                "params": {"alpha": 0.1, "group_key": "group", "random_state": 17},
+                "options": {"calibration_kwargs": {}},
             },
             "metrics": ["accuracy", "miscoverage_overall_ps", "set_size"],
             "protocol": {
@@ -85,6 +109,7 @@ def run(evaluation: Evaluation, cache_dir: Path | None) -> Result:
 
         result = CPBench().evaluate([evaluation])[evaluation]
         assert result.status == "success", result.metadata
+        print(result.metadata["group_thresholds"])
 
     Examples:
         >>> result = run(evaluation, cache_dir=None)  # doctest: +SKIP
@@ -93,10 +118,8 @@ def run(evaluation: Evaluation, cache_dir: Path | None) -> Result:
     unknown = options.keys() - {"calibration_kwargs"}
     if unknown:
         raise TypeError(f"unsupported method options: {sorted(unknown)}")
-    if options.get("calibration_kwargs"):
-        raise ValueError(
-            "CPBench supplies GroupConditionalConformal's calibration data"
-        )
+
+    calibration_kwargs = options.get("calibration_kwargs")
 
     require_protocol(evaluation.params["protocol"], order="dataset", feedback="none")
 
@@ -107,51 +130,30 @@ def run(evaluation: Evaluation, cache_dir: Path | None) -> Result:
         cache_dir=cache_dir,
     )
 
-    if model.mode != "multiclass":
-        raise ValueError("multiclass prediction requires a multiclass model")
+    require_classification_model(model)
 
     vocabulary = validate_label_encodings(model, splits)
-    batch_size = params["protocol"].get("batch_size", 32)
+
+    key = group_key(evaluation)
+    for role in ("calibration", "test"):
+        if key not in splits[role][0]:
+            raise ValueError(
+                f"the {role} samples have no field {key!r}; the task must keep the "
+                "group field on every sample (it need not be a model feature)"
+            )
 
     predictor = params["method"]["class"](model, **params["method"].get("params", {}))
-    groups = load_sample_field(
-        params,
-        splits,
-        model,
-        predictor.group_key,
-        ("calibration", "test"),
-        cache_dir=cache_dir,
-    )
-
-    label_key = model.label_keys[0]
-    calibration = collect_predictions(
-        splits["calibration"],
-        batch_size,
-        predict_batch=lambda batch: _model_scores(model, batch, label_key),
-    )
-    predictor.calibrate(
-        scores=calibration["y_prob"],
-        labels=calibration["y_true"],
-        groups=groups["calibration"],
-    )
+    predictor.calibrate(splits["calibration"], **(calibration_kwargs or {}))
 
     predictor.eval()
-    test_groups = iter(groups["test"])
-
-    def predict_batch(batch):
-        features = {key: batch[key] for key in model.feature_keys}
-        count = len(batch[label_key])
-        batch_groups = [next(test_groups) for _ in range(count)]
-        with torch.no_grad():
-            output = predictor(**features, **{predictor.group_key: batch_groups})
-
-        return {
-            "y_true": torch.as_tensor(batch[label_key]).detach().cpu().numpy(),
-            "y_prob": output["y_prob"].detach().cpu().numpy(),
-            "y_predset": output["y_predset"].detach().cpu().numpy(),
-        }
-
-    predictions = collect_predictions(splits["test"], batch_size, predict_batch)
+    predictions = predict_classification_sets(
+        predictor,
+        model,
+        splits["test"],
+        params["protocol"].get("batch_size", 32),
+        extra_keys=(key,),
+    )
+    groups = predictions.pop(BATCH_PREFIX + key)
 
     validate_multiclass_predictions(predictions, len(vocabulary))
     result = score_multiclass_predictions(
@@ -159,22 +161,28 @@ def run(evaluation: Evaluation, cache_dir: Path | None) -> Result:
         params["metrics"],
         vocabulary,
         model_predictions=getattr(model, "predictions_path", None),
+        n_calibration=len(splits["calibration"]),
+        alpha=evaluation.params["method"].get("params", {}).get("alpha"),
+    )
+    result = replace(
+        result,
+        metadata={
+            **result.metadata,
+            "group_key": key,
+            "group_thresholds": {
+                str(group): float(threshold)
+                for group, threshold in predictor.q_hat.items()
+            },
+            "marginal_threshold": float(predictor.q_hat_marginal),
+            "unseen_group_rows": int(
+                sum(group not in predictor.q_hat for group in groups)
+            ),
+        },
     )
 
     if cache_dir is not None:
         path = prediction_cache_path(params, cache_dir)
-        save_predictions(predictions, path)
+        save_predictions({**predictions, BATCH_PREFIX + key: groups}, path)
         result = replace(result, artifact=path)
 
     return result
-
-
-def _model_scores(model, batch, label_key):
-    features = {key: batch[key] for key in model.feature_keys}
-    with torch.no_grad():
-        output = model(**features)
-
-    return {
-        "y_true": torch.as_tensor(batch[label_key]).detach().cpu().numpy(),
-        "y_prob": output["y_prob"].detach().cpu().numpy(),
-    }
