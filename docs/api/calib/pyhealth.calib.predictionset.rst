@@ -41,6 +41,8 @@ Available Methods
 
    pyhealth.calib.predictionset.BaseConformal
    pyhealth.calib.predictionset.AdaptiveConformalInference
+   pyhealth.calib.predictionset.CalibratedMassSet
+   pyhealth.calib.predictionset.CALIBRATORS
    pyhealth.calib.predictionset.LABEL
    pyhealth.calib.predictionset.SCRIB
    pyhealth.calib.predictionset.FavMac
@@ -189,6 +191,17 @@ AdaptiveConformalInference (online, under shift)
 ------------------------------------------------
 
 .. autoclass:: pyhealth.calib.predictionset.AdaptiveConformalInference
+CalibratedMassSet
+-----------------
+
+.. autoclass:: pyhealth.calib.predictionset.CalibratedMassSet
+   :members:
+   :show-inheritance:
+
+CALIBRATORS
+-----------
+
+.. autoclass:: pyhealth.calib.predictionset.CALIBRATORS
    :members:
    :show-inheritance:
 
