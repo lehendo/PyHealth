@@ -19,12 +19,14 @@ from pyhealth.calib.predictionset.ltt import LearnThenTest
 from pyhealth.calib.predictionset.mc_dropout import MCDropout
 from pyhealth.calib.predictionset.rc3p import RC3P
 from pyhealth.calib.predictionset.scrib import SCRIB
+from pyhealth.calib.predictionset.sequential_intervals import NexCP, SPCI
 
 __all__ = [
     "CALIBRATORS",
     "LABEL",
     "RC3P",
     "SCRIB",
+    "SPCI",
     "AdaptiveConformalInference",
     "BaseConformal",
     "CalibratedMassSet",
@@ -42,6 +44,7 @@ __all__ = [
     "LearnThenTestDDI",
     "MCDropout",
     "NeighborhoodLabel",
+    "NexCP",
     "bbse",
     "em",
 ]

@@ -40,6 +40,8 @@ Available Methods
    :nosignatures:
 
    pyhealth.calib.predictionset.BaseConformal
+   pyhealth.calib.predictionset.NexCP
+   pyhealth.calib.predictionset.SPCI
    pyhealth.calib.predictionset.AdaptiveConformalInference
    pyhealth.calib.predictionset.CalibratedMassSet
    pyhealth.calib.predictionset.CALIBRATORS
@@ -247,6 +249,20 @@ MCDropout
 ---------
 
 .. autoclass:: pyhealth.calib.predictionset.MCDropout
+   :members:
+   :show-inheritance:
+
+NexCP
+-----
+
+.. autoclass:: pyhealth.calib.predictionset.NexCP
+   :members:
+   :show-inheritance:
+
+SPCI
+----
+
+.. autoclass:: pyhealth.calib.predictionset.SPCI
    :members:
    :show-inheritance:
 
