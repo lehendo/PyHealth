@@ -81,4 +81,5 @@ Module Contents
     calib/pyhealth.calib.calibration
     calib/pyhealth.calib.predictionset
     calib/pyhealth.calib.generation
+    calib/pyhealth.calib.outlier
 
