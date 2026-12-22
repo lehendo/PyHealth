@@ -44,6 +44,7 @@ Available Methods
    pyhealth.calib.predictionset.CalibratedMassSet
    pyhealth.calib.predictionset.CALIBRATORS
    pyhealth.calib.predictionset.CauseSetConformal
+   pyhealth.calib.predictionset.ConditionalCalibration
    pyhealth.calib.predictionset.LABEL
    pyhealth.calib.predictionset.SCRIB
    pyhealth.calib.predictionset.FavMac
@@ -216,6 +217,10 @@ CauseSetConformal
 -----------------
 
 .. autoclass:: pyhealth.calib.predictionset.CauseSetConformal
+ConditionalCalibration
+----------------------
+
+.. autoclass:: pyhealth.calib.predictionset.ConditionalCalibration
    :members:
    :show-inheritance:
 

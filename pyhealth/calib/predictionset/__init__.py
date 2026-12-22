@@ -5,6 +5,7 @@ from pyhealth.calib.predictionset.base_conformal import BaseConformal
 from pyhealth.calib.predictionset.calibrated_mass import CALIBRATORS, CalibratedMassSet
 from pyhealth.calib.predictionset.cluster import ClusterLabel, NeighborhoodLabel
 from pyhealth.calib.predictionset.competing_risks import CauseSetConformal
+from pyhealth.calib.predictionset.conditional_calibration import ConditionalCalibration
 from pyhealth.calib.predictionset.covariate import CovariateLabel
 from pyhealth.calib.predictionset.covariate import CoDrug, CovariateLabel
 from pyhealth.calib.predictionset.favmac import FavMac
@@ -25,6 +26,7 @@ __all__ = [
     "CauseSetConformal",
     "ClusterLabel",
     "CoDrug",
+    "ConditionalCalibration",
     "CovariateLabel",
     "FavMac",
     "GroupConditionalConformal",
