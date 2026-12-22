@@ -51,9 +51,8 @@ def required_model_outputs(evaluation):
     fields = {"calibration": ("y_prob",), "test": ("y_prob",)}
     if calibration.get("cal_weights") is None:
         fields["calibration"] += ("embed",)
-        # KMM matches against the test embeddings whatever densities are given
-        if method.get("params", {}).get("kde_cal") is None or options.get("weights"):
-            fields["test"] += ("embed",)
+        # each test point's embedding sets its own threshold (KMM matches on them too)
+        fields["test"] += ("embed",)
 
     return fields
 

@@ -30,7 +30,7 @@ from pathlib import Path
 from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple
 
 from pyhealth.benchmarks import Evaluation, Result
-from pyhealth.benchmarks._serialization import _result_value
+from pyhealth.benchmarks.cpbench.results import _result_value
 
 from .aggregate import aggregate, write_csv, write_json
 from .grid import Run

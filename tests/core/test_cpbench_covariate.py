@@ -79,6 +79,9 @@ def native_embeddings(model, dataset, batch_size):
 
 def compare_native(test, ev):
     before = ev.to_dict()
+    per_point = (
+        ev.params["method"].get("options", {}).get("calibration_kwargs", {}) or {}
+    ).get("cal_weights") is None
     observed = []
     original = CovariateLabel.forward
 
