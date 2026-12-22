@@ -51,6 +51,7 @@ Available Methods
    pyhealth.calib.predictionset.FavMac
    pyhealth.calib.predictionset.CovariateLabel
    pyhealth.calib.predictionset.CoDrug
+   pyhealth.calib.predictionset.KMMCP
    pyhealth.calib.predictionset.LabelShift
    pyhealth.calib.predictionset.RC3P
    pyhealth.calib.predictionset.ClusterLabel
@@ -142,6 +143,10 @@ CoDrug (Covariate Shift, kernel density weights)
 ------------------------------------------------
 
 .. autoclass:: pyhealth.calib.predictionset.CoDrug
+KMMCP (Covariate Shift, kernel mean matching)
+---------------------------------------------
+
+.. autoclass:: pyhealth.calib.predictionset.KMMCP
    :members:
    :undoc-members:
    :show-inheritance:
@@ -238,6 +243,8 @@ Helper Functions
 .. autofunction:: pyhealth.calib.predictionset.covariate.fit_classifier_weights
 .. autofunction:: pyhealth.calib.predictionset.covariate.fit_classifier
 .. autofunction:: pyhealth.calib.predictionset.covariate.weights_from_classifier
+.. autofunction:: pyhealth.calib.predictionset.covariate.kmm_weights
+.. autofunction:: pyhealth.calib.predictionset.covariate.kmm_cp_weights
 .. autofunction:: pyhealth.calib.predictionset.bbse
 .. autofunction:: pyhealth.calib.predictionset.em
 
