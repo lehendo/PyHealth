@@ -61,6 +61,7 @@ Available Methods
    pyhealth.calib.predictionset.OrdinalAPS
    pyhealth.calib.predictionset.PACConformal
    pyhealth.calib.predictionset.RLCP
+   pyhealth.calib.predictionset.SelectiveLTT
    pyhealth.calib.predictionset.LABEL
    pyhealth.calib.predictionset.SCRIB
    pyhealth.calib.predictionset.FavMac
@@ -331,6 +332,10 @@ TrivialRandomized
 -----------------
 
 .. autoclass:: pyhealth.calib.predictionset.TrivialRandomized
+SelectiveLTT
+------------
+
+.. autoclass:: pyhealth.calib.predictionset.SelectiveLTT
    :members:
    :show-inheritance:
 
