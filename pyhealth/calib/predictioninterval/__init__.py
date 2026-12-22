@@ -32,6 +32,7 @@ __all__ = [
     "ConformalizedSurvivalDistribution",
     "EnbPI",
     "JackknifePlusAfterBootstrap",
+    "GeneralCensoringCSA",
     "NormalizedResidualRegressor",
     "SplitConformalRegressor",
     "bootstrap_indices",
@@ -298,6 +299,7 @@ class ConformalizedQuantileRegressor(_IntervalPredictor):
 
 
 from .drcosarc import DRCOSARC  # imports this package
+from .general_censoring import GeneralCensoringCSA  # imports this package
 from .survival import ConformalizedSurvivalDistribution  # imports this package
 from .enbpi import EnbPI, bootstrap_indices  # imports this package
 from .jackknife_plus import CVPlus, JackknifePlusAfterBootstrap  # imports this package
