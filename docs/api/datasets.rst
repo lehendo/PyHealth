@@ -395,6 +395,16 @@ PyHealth does not ship any data: you download each dataset from its source and p
      - `NSRR <https://sleepdata.org/datasets/shhs>`__
      - No
      - —
+   * - :doc:`NCH Sleep DataBank <datasets/pyhealth.datasets.NCHSleepDataset>`
+     - Restricted (request)
+     - `NSRR <https://sleepdata.org/datasets/nchsdb>`__
+     - No
+     - —
+   * - :doc:`CHAT <datasets/pyhealth.datasets.CHATDataset>`
+     - Restricted (request)
+     - `NSRR <https://sleepdata.org/datasets/chat>`__
+     - No
+     - —
    * - :doc:`TUAB / TUEV <datasets/pyhealth.datasets.TUABDataset>`
      - Free, request form
      - `TUH EEG <https://isip.piconepress.com/projects/nedc/html/tuh_eeg/>`__
@@ -448,6 +458,11 @@ PyHealth does not ship any data: you download each dataset from its source and p
    * - :doc:`MedLingo <datasets/pyhealth.datasets.MedLingoDataset>`
      - Open (no license; not redistributed)
      - `GitHub <https://github.com/Flora-jia-jfr/diagnosing_our_datasets>`__
+     - No
+     - —
+   * - :doc:`MedNLI <datasets/pyhealth.datasets.MedNLIDataset>`
+     - Credentialed
+     - `PhysioNet <https://physionet.org/content/mednli/1.0.0/>`__
      - No
      - —
    * - :doc:`PhysioNet/CinC 2020 (Cardiology) <datasets/pyhealth.datasets.CardiologyDataset>`
@@ -706,6 +721,7 @@ Available Datasets
     datasets/pyhealth.datasets.MIMIC4FHIR
     datasets/pyhealth.datasets.MedicalTranscriptionsDataset
     datasets/pyhealth.datasets.MedLingoDataset
+    datasets/pyhealth.datasets.MedNLIDataset
     datasets/pyhealth.datasets.CardiologyDataset
     datasets/pyhealth.datasets.HIRIDDataset
     datasets/pyhealth.datasets.ChapmanShaoxingDataset
@@ -721,6 +737,8 @@ Available Datasets
     datasets/pyhealth.datasets.DREAMTDataset
     datasets/pyhealth.datasets.PMDataDataset
     datasets/pyhealth.datasets.SHHSDataset
+    datasets/pyhealth.datasets.NCHSleepDataset
+    datasets/pyhealth.datasets.CHATDataset
     datasets/pyhealth.datasets.SleepEDFDataset
     datasets/pyhealth.datasets.NSRRSleepDataset
     datasets/pyhealth.datasets.WESADDataset
@@ -767,3 +785,4 @@ Available Datasets
     datasets/pyhealth.datasets.GoldTestSplit
     datasets/pyhealth.datasets.utils
     datasets/pyhealth.datasets.TCGARNASeqDataset
+    datasets/pyhealth.datasets.RegensburgPediatricAppendicitisDataset

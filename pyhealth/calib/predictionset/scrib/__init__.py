@@ -199,7 +199,7 @@ def _tie_jitter_scale(y_prob: np.ndarray) -> float:
 class SCRIB(SetPredictor):
     """SCRIB: Set-classifier with Class-specific Risk Bounds
 
-    This is a prediction-set constructor for multi-class classification problems.
+    This is a prediction-set constructor for binary and multiclass classification problems.
     SCRIB tries to control class-specific risk while minimizing the ambiguity.
     To to this, it selects class-specific thresholds for the predictions, on a calibration set.
 
@@ -280,9 +280,8 @@ class SCRIB(SetPredictor):
         **kwargs,
     ) -> None:
         super().__init__(model, **kwargs)
-        if model.mode != "multiclass":
+        if self.model.mode != "multiclass":
             raise NotImplementedError()
-        self.mode = self.model.mode  # multiclass
         for param in model.parameters():
             param.requires_grad = False
         self.model.eval()
@@ -349,7 +348,7 @@ class SCRIB(SetPredictor):
         )
         self.t = torch.nn.Parameter(torch.tensor(best_ts, device=self.device))
 
-    def forward(self, **kwargs) -> dict[str, torch.Tensor]:
+    def _predict(self, **kwargs) -> dict[str, torch.Tensor]:
         """Forward propagation (just like the original model).
 
         :return: A dictionary with all results from the base model, with the following updates:
