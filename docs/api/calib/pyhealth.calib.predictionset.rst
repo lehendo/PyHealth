@@ -45,6 +45,7 @@ Available Methods
    pyhealth.calib.predictionset.CALIBRATORS
    pyhealth.calib.predictionset.CauseSetConformal
    pyhealth.calib.predictionset.ConditionalCalibration
+   pyhealth.calib.predictionset.ConformalRiskControl
    pyhealth.calib.predictionset.LABEL
    pyhealth.calib.predictionset.SCRIB
    pyhealth.calib.predictionset.FavMac
@@ -222,6 +223,12 @@ ConditionalCalibration
 
 .. autoclass:: pyhealth.calib.predictionset.ConditionalCalibration
    :members:
+ConformalRiskControl (Conformal Risk Control)
+---------------------------------------------
+
+.. autoclass:: pyhealth.calib.predictionset.ConformalRiskControl
+   :members:
+   :undoc-members:
    :show-inheritance:
 
 Helper Functions
