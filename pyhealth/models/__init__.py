@@ -189,6 +189,8 @@ from .generators.tardiff import TarDiff as TarDiff
 from .survival_mdn import SurvivalMDN as SurvivalMDN
 from .heterogeneous_survival_mdn import HeterogeneousSurvivalMDN as HeterogeneousSurvivalMDN
 from .mensa import MENSA as MENSA
+from .discrete_survival import DeepHitSingleRisk as DeepHitSingleRisk
+from .discrete_survival import LogisticHazard as LogisticHazard
 from .personalized_survival_moe import PersonalizedSurvivalMoE as PersonalizedSurvivalMoE
 from .survival_moe import (
     SurvivalMoE as SurvivalMoE,
@@ -196,6 +198,7 @@ from .survival_moe import (
 )
 from .adjustable_survival_moe import AdjustableSurvivalMoE as AdjustableSurvivalMoE
 from .cet import CET as CET
+from .discrete_competing_risks import DeepHitCR as DeepHitCR, MultinomialHazardCR as MultinomialHazardCR, NeuralFineGrayCR as NeuralFineGrayCR
 from .trajsurv import TrajSurv as TrajSurv
 from .temporalscl import (
     TemporalSCL as TemporalSCL,

@@ -43,6 +43,7 @@ Available Methods
    pyhealth.calib.predictionset.AdaptiveConformalInference
    pyhealth.calib.predictionset.CalibratedMassSet
    pyhealth.calib.predictionset.CALIBRATORS
+   pyhealth.calib.predictionset.CauseSetConformal
    pyhealth.calib.predictionset.LABEL
    pyhealth.calib.predictionset.SCRIB
    pyhealth.calib.predictionset.FavMac
@@ -202,6 +203,10 @@ CALIBRATORS
 -----------
 
 .. autoclass:: pyhealth.calib.predictionset.CALIBRATORS
+CauseSetConformal
+-----------------
+
+.. autoclass:: pyhealth.calib.predictionset.CauseSetConformal
    :members:
    :show-inheritance:
 
