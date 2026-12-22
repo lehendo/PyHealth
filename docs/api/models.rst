@@ -424,6 +424,7 @@ API Reference
     models/pyhealth.models.VisionEmbeddingModel
     models/pyhealth.models.DynUNet
     models/pyhealth.models.TextEmbedding
+    models/pyhealth.models.SegResNet
     models/pyhealth.models.BIOT
     models/pyhealth.models.LaBraM
     models/pyhealth.models.BrainNetworkTransformer
