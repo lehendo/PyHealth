@@ -152,7 +152,7 @@ class ConditionalCalibration(SetPredictor):
             self._u_rng = np.random.default_rng(self._u_seed)
         return self
 
-    def forward(self, **kwargs) -> dict[str, torch.Tensor]:
+    def _predict(self, **kwargs) -> dict[str, torch.Tensor]:
         if self.cal_scores_ is None:
             raise RuntimeError("ConditionalCalibration must be calibrated before inference. Call calibrate() first.")
         pred = self.model(**kwargs)
