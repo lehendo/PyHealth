@@ -25,6 +25,7 @@ from pyhealth.calib.predictionset.online_adaptive import (
 from pyhealth.calib.predictionset.ordinal import OrdinalAPS
 from pyhealth.calib.predictionset.pac_conformal import PACConformal
 from pyhealth.calib.predictionset.rc3p import RC3P
+from pyhealth.calib.predictionset.rlcp import RLCP
 from pyhealth.calib.predictionset.scrib import SCRIB
 from pyhealth.calib.predictionset.sequential_intervals import NexCP, SPCI
 
@@ -32,6 +33,7 @@ __all__ = [
     "CALIBRATORS",
     "LABEL",
     "RC3P",
+    "RLCP",
     "SCRIB",
     "SPCI",
     "AdaptiveConformalInference",

@@ -56,6 +56,7 @@ Available Methods
    pyhealth.calib.predictionset.MCDropout
    pyhealth.calib.predictionset.OrdinalAPS
    pyhealth.calib.predictionset.PACConformal
+   pyhealth.calib.predictionset.RLCP
    pyhealth.calib.predictionset.LABEL
    pyhealth.calib.predictionset.SCRIB
    pyhealth.calib.predictionset.FavMac
@@ -297,6 +298,10 @@ PACConformal
 ------------
 
 .. autoclass:: pyhealth.calib.predictionset.PACConformal
+RLCP
+----
+
+.. autoclass:: pyhealth.calib.predictionset.RLCP
    :members:
    :show-inheritance:
 
