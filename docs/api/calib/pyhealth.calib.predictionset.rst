@@ -214,6 +214,9 @@ Helper Functions
 ----------------
 
 .. autofunction:: pyhealth.calib.predictionset.covariate.fit_kde
+.. autofunction:: pyhealth.calib.predictionset.covariate.fit_classifier_weights
+.. autofunction:: pyhealth.calib.predictionset.covariate.fit_classifier
+.. autofunction:: pyhealth.calib.predictionset.covariate.weights_from_classifier
 .. autofunction:: pyhealth.calib.predictionset.bbse
 .. autofunction:: pyhealth.calib.predictionset.em
 
