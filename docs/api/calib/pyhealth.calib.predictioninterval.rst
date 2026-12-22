@@ -55,5 +55,9 @@ DRCOSARC
 --------
 
 .. autoclass:: pyhealth.calib.predictioninterval.DRCOSARC
+ConformalForecastIntervals
+--------------------------
+
+.. autoclass:: pyhealth.calib.predictioninterval.ConformalForecastIntervals
    :members:
    :show-inheritance:
