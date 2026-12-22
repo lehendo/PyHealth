@@ -54,6 +54,7 @@ Available Methods
    pyhealth.calib.predictionset.LearnThenTestDDI
    pyhealth.calib.predictionset.LearnThenTest
    pyhealth.calib.predictionset.MCDropout
+   pyhealth.calib.predictionset.OrdinalAPS
    pyhealth.calib.predictionset.LABEL
    pyhealth.calib.predictionset.SCRIB
    pyhealth.calib.predictionset.FavMac
@@ -287,6 +288,10 @@ DynamicallyTunedACI
 -------------------
 
 .. autoclass:: pyhealth.calib.predictionset.DynamicallyTunedACI
+OrdinalAPS
+----------
+
+.. autoclass:: pyhealth.calib.predictionset.OrdinalAPS
    :members:
    :show-inheritance:
 

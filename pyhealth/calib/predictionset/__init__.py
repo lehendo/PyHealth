@@ -22,6 +22,7 @@ from pyhealth.calib.predictionset.online_adaptive import (
     ConformalPID,
     DynamicallyTunedACI,
 )
+from pyhealth.calib.predictionset.ordinal import OrdinalAPS
 from pyhealth.calib.predictionset.rc3p import RC3P
 from pyhealth.calib.predictionset.scrib import SCRIB
 from pyhealth.calib.predictionset.sequential_intervals import NexCP, SPCI
@@ -54,6 +55,7 @@ __all__ = [
     "MCDropout",
     "NeighborhoodLabel",
     "NexCP",
+    "OrdinalAPS",
     "bbse",
     "em",
 ]
