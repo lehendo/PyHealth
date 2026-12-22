@@ -156,8 +156,7 @@ class MCDropout(SetPredictor):
     def __init__(self, model, alpha: float = 0.1, passes: int = 50, head: str = "auto", head_dropout: float = 0.5,
                  head_epochs: int = 20, head_lr: float = 1e-3, random_state: int | None = None, **kwargs) -> None:
         super().__init__(model, **kwargs)
-        self.mode = self.model.mode
-        if self.mode != "multiclass":
+        if self.model.mode != "multiclass":
             raise NotImplementedError("MCDropout builds sets for multiclass models")
         if isinstance(alpha, bool) or not isinstance(alpha, (int, float, np.floating)) or not 0.0 < float(alpha) < 1.0:
             raise ValueError(f"alpha must be a float in (0, 1), got {alpha!r}")
@@ -229,7 +228,7 @@ class MCDropout(SetPredictor):
             with dropout_on(self.dropouts):
                 return torch.stack([self.model(**kwargs)["y_prob"] for _ in range(self.passes)])
 
-    def forward(self, **kwargs) -> dict[str, torch.Tensor]:
+    def _predict(self, **kwargs) -> dict[str, torch.Tensor]:
         probs = self.sample_probabilities(**kwargs).mean(0)
         out = {"y_prob": probs, "y_predset": top_probability_sets(probs, self.alpha)}
         label_key = self.base.label_keys[0]
