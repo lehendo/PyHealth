@@ -349,7 +349,6 @@ class SCRIB(SetPredictor):
         self.t = torch.nn.Parameter(torch.tensor(best_ts, device=self.device))
 
     def _predict(self, **kwargs) -> dict[str, torch.Tensor]:
-    def forward(self, **kwargs) -> dict[str, torch.Tensor]:
         """Forward propagation (just like the original model).
 
         :return: A dictionary with all results from the base model, with the following updates:
