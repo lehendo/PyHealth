@@ -46,6 +46,7 @@ Available Methods
    pyhealth.calib.predictionset.CauseSetConformal
    pyhealth.calib.predictionset.ConditionalCalibration
    pyhealth.calib.predictionset.ConformalRiskControl
+   pyhealth.calib.predictionset.LearnThenTestDDI
    pyhealth.calib.predictionset.LearnThenTest
    pyhealth.calib.predictionset.LABEL
    pyhealth.calib.predictionset.SCRIB
