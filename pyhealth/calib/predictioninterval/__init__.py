@@ -25,10 +25,14 @@ from pyhealth.calib.utils import prepare_numpy_dataset
 from pyhealth.models import BaseModel
 
 __all__ = [
+    "CVPlus",
     "ConformalizedQuantileRegressor",
     "ConformalizedSurvivalDistribution",
+    "EnbPI",
+    "JackknifePlusAfterBootstrap",
     "NormalizedResidualRegressor",
     "SplitConformalRegressor",
+    "bootstrap_indices",
 ]
 
 
@@ -292,3 +296,5 @@ class ConformalizedQuantileRegressor(_IntervalPredictor):
 
 
 from .survival import ConformalizedSurvivalDistribution  # imports this package
+from .enbpi import EnbPI, bootstrap_indices  # imports this package
+from .jackknife_plus import CVPlus, JackknifePlusAfterBootstrap  # imports this package
