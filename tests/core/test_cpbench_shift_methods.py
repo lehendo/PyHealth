@@ -87,6 +87,34 @@ class TestShiftMethods(unittest.TestCase):
         self.assert_matches(result, sets, truth)
         self.assert_matches(cached, sets, truth)
 
+    def test_selective_kmm_cp_scores_the_kept_test_points_only(self):
+        from pyhealth.calib.predictionset.covariate import skmm_cp_weights
+
+        ev = make(KMMCP, {"selective": True, "permutations": 10, "weight_bound": 5.0})
+        with tempfile.TemporaryDirectory() as directory:
+            cached = CPBench().evaluate([ev], cache_dir=Path(directory))[ev]
+            again = CPBench().evaluate([ev], cache_dir=Path(directory))[ev]
+        result = CPBench().evaluate([ev])[ev]
+        kept = {}
+
+        def build(model, splits, size):
+            cal = native_embeddings(model, splits["calibration"], size)
+            test = native_embeddings(model, splits["test"], size)
+            weights, _, mask = skmm_cp_weights(cal, test, 5.0, permutations=10, random_state=42)
+            kept["mask"] = mask
+            method = KMMCP(model, **ev.params["method"]["params"])
+            method.calibrate(splits["calibration"], cal_embeddings=cal, test_embeddings=test,
+                             cal_weights=weights, selected=mask)
+            return method.eval()
+
+        sets, truth = sets_and_truth(ev, build)
+        mask = kept["mask"]
+        for observed in (result, cached, again):
+            self.assert_matches(observed, sets[mask], truth[mask])
+            self.assertEqual(observed.metadata["n_kept"], int(mask.sum()))
+            self.assertEqual(observed.metadata["n_test_all"], len(mask))
+            self.assertAlmostEqual(observed.metadata["fraction_kept"], mask.mean())
+
     def test_codrug_matches_the_method_run_directly(self):
         ev = make(CoDrug, {"folds": 3})
         result = CPBench().evaluate([ev])[ev]
