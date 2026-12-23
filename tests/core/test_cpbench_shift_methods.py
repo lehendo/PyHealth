@@ -115,6 +115,18 @@ class TestShiftMethods(unittest.TestCase):
             self.assertEqual(observed.metadata["n_test_all"], len(mask))
             self.assertAlmostEqual(observed.metadata["fraction_kept"], mask.mean())
 
+    def test_selective_kmm_cp_with_worst_slab_coverage(self):
+        ev = make(KMMCP, {"selective": True, "permutations": 5, "weight_bound": 5.0})
+        ev = Evaluation({**ev.params, "metrics": [*ev.params["metrics"], "worst_slab_coverage"]})
+        with tempfile.TemporaryDirectory() as directory:
+            result = CPBench().evaluate([ev], cache_dir=Path(directory))[ev]
+            self.assertEqual(result.status, "success", result.metadata)
+            with np.load(result.artifact) as saved:
+                rows = saved["stream_position_row"]
+                self.assertEqual(len(rows), len(saved["y_true"]))
+                self.assertEqual(len(rows), result.metadata["n_kept"])
+        self.assertIn("worst_slab_coverage", result.metrics)
+
     def test_codrug_matches_the_method_run_directly(self):
         ev = make(CoDrug, {"folds": 3})
         result = CPBench().evaluate([ev])[ev]

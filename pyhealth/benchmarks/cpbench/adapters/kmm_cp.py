@@ -134,6 +134,9 @@ def run(evaluation: Evaluation, cache_dir: Path | None) -> Result:
                                            "n_kept": int(kept.sum()), "n_test_all": n_test})
     if cache_dir is not None:
         path = prediction_cache_path(params, cache_dir)
+        if kept is not None:
+            # which test rows these are: the worst-slab and subgroup reports align by it
+            predictions = {**predictions, "stream_position_row": np.flatnonzero(kept)}
         save_predictions(predictions, path)
         result = replace(result, artifact=path)
     return result
