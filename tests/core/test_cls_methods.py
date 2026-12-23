@@ -2,6 +2,8 @@
 
 import math
 import unittest
+from types import SimpleNamespace
+from unittest import mock
 
 import numpy as np
 
@@ -9,6 +11,7 @@ from pyhealth.benchmarks.cpbench.adapters import ADAPTERS
 from pyhealth.calib.predictionset import (
     RLCP, AdaptiveConformalInference, BaseConformal, ConditionalCalibration, ConformalPID, DynamicallyTunedACI, NeighborhoodLabel,
 )
+from pyhealth.calib.predictionset import conditional_calibration as module
 from pyhealth.calib.predictionset.conditional_calibration import dual_variable, features
 from pyhealth.calib.predictionset.rlcp import rlcp_threshold, rlcp_thresholds
 from pyhealth.datasets import create_sample_dataset
@@ -115,6 +118,26 @@ class TestConditionalCalibration(unittest.TestCase):
         method = ConditionalCalibration(_multiclass_model(), alpha=0.1)
         with self.assertRaises(RuntimeError):
             method._predict(x=np.zeros((1, 1)))
+
+    def test_a_numerical_solver_failure_is_retried_with_other_settings(self):
+        rng = np.random.default_rng(0)
+        scores, phi = rng.uniform(size=60), np.column_stack([np.ones(60), rng.uniform(size=60)])
+        expected = dual_variable(scores, phi, phi[0], 0.5, 0.1)
+        real, calls = module.linprog, []
+
+        def fails_first(*args, **kwargs):
+            calls.append(kwargs["method"])
+            result = real(*args, **kwargs)
+            if len(calls) == 1:
+                result.status, result.message = 4, "numerical difficulties"
+            return result
+
+        with mock.patch.object(module, "linprog", fails_first):
+            self.assertAlmostEqual(dual_variable(scores, phi, phi[0], 0.5, 0.1), expected, places=8)
+        self.assertEqual(len(calls), 2)
+        with mock.patch.object(module, "linprog", lambda *a, **k: SimpleNamespace(status=4, message="stuck")):
+            with self.assertRaisesRegex(RuntimeError, "stuck"):
+                dual_variable(scores, phi, phi[0], 0.5, 0.1)
 
 
 class TestDtACI(unittest.TestCase):

@@ -65,10 +65,12 @@ def dual_variable(cal_scores: np.ndarray, cal_phi: np.ndarray, test_phi: np.ndar
     n = len(cal_scores)
     c = -np.concatenate([cal_scores, [score]])                       # maximise -> minimise the negative
     a_eq = np.vstack([cal_phi, test_phi[None]]).T                      # d x (n + 1)
-    result = linprog(c, A_eq=a_eq, b_eq=np.zeros(a_eq.shape[0]), bounds=[(-alpha, 1.0 - alpha)] * (n + 1), method="highs-ds")
-    if result.status != 0:
-        raise RuntimeError(f"the dual program failed: {result.message}")
-    return float(result.x[-1])
+    # The program is always feasible (eta = 0) and bounded, so a failure is numerical (nearly collinear covariates): try other solver settings.
+    for method, options in (("highs-ds", {}), ("highs-ds", {"presolve": False}), ("highs-ipm", {})):
+        result = linprog(c, A_eq=a_eq, b_eq=np.zeros(a_eq.shape[0]), bounds=[(-alpha, 1.0 - alpha)] * (n + 1), method=method, options=options)
+        if result.status == 0:
+            return float(result.x[-1])
+    raise RuntimeError(f"the dual program failed: {result.message}")
 
 
 class ConditionalCalibration(SetPredictor):
