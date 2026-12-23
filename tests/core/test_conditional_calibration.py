@@ -1,10 +1,13 @@
 """Conditional calibration."""
 
 import unittest
+from types import SimpleNamespace
+from unittest import mock
 
 import numpy as np
 
 from pyhealth.calib.predictionset import ConditionalCalibration
+from pyhealth.calib.predictionset import conditional_calibration as module
 from pyhealth.calib.predictionset.conditional_calibration import dual_variable, features
 from pyhealth.datasets import create_sample_dataset
 from pyhealth.models import MLP
@@ -44,6 +47,26 @@ class TestConditionalCalibration(unittest.TestCase):
             for candidate in (quantile - 1e-3, quantile + 1e-3):
                 eta = dual_variable(scores, phi, np.eye(2)[g], float(candidate), alpha)
                 self.assertEqual(eta < 1 - alpha - 1e-9, candidate <= quantile)
+
+    def test_a_numerical_solver_failure_is_retried_with_other_settings(self):
+        rng = np.random.default_rng(0)
+        scores, phi = rng.uniform(size=60), np.column_stack([np.ones(60), rng.uniform(size=60)])
+        expected = dual_variable(scores, phi, phi[0], 0.5, 0.1)
+        real, calls = module.linprog, []
+
+        def fails_first(*args, **kwargs):
+            calls.append(kwargs["method"])
+            result = real(*args, **kwargs)
+            if len(calls) == 1:
+                result.status, result.message = 4, "numerical difficulties"
+            return result
+
+        with mock.patch.object(module, "linprog", fails_first):
+            self.assertAlmostEqual(dual_variable(scores, phi, phi[0], 0.5, 0.1), expected, places=8)
+        self.assertEqual(len(calls), 2)
+        stuck = mock.patch.object(module, "linprog", lambda *a, **k: SimpleNamespace(status=4, message="stuck"))
+        with stuck, self.assertRaisesRegex(RuntimeError, "stuck"):
+            dual_variable(scores, phi, phi[0], 0.5, 0.1)
 
     def test_set_rows_are_nested_in_the_score_and_the_cutoff(self):
         model = _multiclass_model()
