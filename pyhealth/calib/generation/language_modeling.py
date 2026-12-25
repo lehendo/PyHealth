@@ -264,7 +264,8 @@ class ConformalLanguageModeling:
         n_opt = min(max(int(round(self.optimize_fraction * len(records))), 1), len(records) - 1)
         optimize = [records[i] for i in order[:n_opt]]
         test = [records[i] for i in order[n_opt:]]
-        configs = self._grid(records)
+        # from the optimization split only, so the candidates do not depend on the testing split
+        configs = self._grid(optimize)
 
         # Stage 1: the Pareto frontier of (miss rate, cost), most promising first
         missed, cost = self._evaluate(optimize, configs)

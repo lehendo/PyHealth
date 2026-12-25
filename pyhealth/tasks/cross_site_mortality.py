@@ -47,9 +47,12 @@ def _eicu_codes(value) -> List[str]:
         return []
     if len(parts) == 1:
         return _ccs("ICD10CM").map(parts[0]) or _ccs("ICD9CM").map(parts[0])
-    return _ccs("ICD9CM").map(parts[0]) or [
-        category for part in parts[1:] for category in _ccs("ICD10CM").map(part)
+    nine = [parts[0], *(part for part in parts[1:] if part[0].isdigit())]
+    ten = [part for part in parts[1:] if not part[0].isdigit()]
+    categories = [c for part in nine for c in _ccs("ICD9CM").map(part)] or [
+        c for part in ten for c in _ccs("ICD10CM").map(part)
     ]
+    return list(dict.fromkeys(categories))
 
 
 class CrossSiteNextAdmissionMortality(BaseTask):
