@@ -32,6 +32,16 @@ def _need(outputs, key, score):
     return np.asarray(outputs[key], dtype=np.float64)
 
 
+def _class_probabilities(outputs, score):
+    """``y_prob`` with one column per class; a binary model returns only the positive class."""
+    p = _need(outputs, "y_prob", score)
+    if p.ndim == 1:
+        p = p[:, None]
+    if p.shape[1] == 1:
+        p = np.concatenate([1.0 - p, p], axis=1)
+    return p
+
+
 class OutlierScorer:
     """Base class: ``fit`` on the training outputs, ``score`` any outputs. Larger is stranger."""
 
@@ -50,14 +60,14 @@ class MSP(OutlierScorer):
     name, needs = "msp", ("y_prob",)
 
     def score(self, outputs):
-        return 1.0 - _need(outputs, "y_prob", self.name).max(axis=1)
+        return 1.0 - _class_probabilities(outputs, self.name).max(axis=1)
 
 
 class Entropy(OutlierScorer):
     name, needs = "entropy", ("y_prob",)
 
     def score(self, outputs):
-        p = np.clip(_need(outputs, "y_prob", self.name), 1e-12, 1.0)
+        p = np.clip(_class_probabilities(outputs, self.name), 1e-12, 1.0)
         return -(p * np.log(p)).sum(axis=1)
 
 

@@ -160,7 +160,9 @@ class SurvivalTimeToEventRotterdamRFS(_RotterdamBase):
         recur, death = _number(row.get("recur")), _number(row.get("death"))
         if None in (recurrence_time, dtime, recur, death):
             return None
-        return min(recurrence_time, dtime), 1.0 if (recur > 0.5 or death > 0.5) else 0.0
+        if recur > 0.5:
+            return recurrence_time, 1.0
+        return dtime, 1.0 if death > 0.5 else 0.0
 
 
 class SurvivalTimeToEventPBCR(_TabularSurvival):
@@ -256,9 +258,7 @@ class CompetingRisksRotterdam(_RotterdamBase):
             return None
         if recur > 0.5:
             return recurrence_time, 1.0
-        if death > 0.5:
-            return min(recurrence_time, dtime), 2.0
-        return min(recurrence_time, dtime), 0.0
+        return dtime, 2.0 if death > 0.5 else 0.0
 
 
 class CompetingRisksPBCR(SurvivalTimeToEventPBCR):
