@@ -177,6 +177,7 @@ class ConformalForecastIntervals:
                     else:
                         width = conformal_quantile(column, a)
                     half[step, h, c] = width
-                    miss = float(abs(truth[step, h, c] - forecast[step, h, c]) > width) if np.isfinite(truth[step, h, c]) else 0.0
-                    level[h, c] += self.gamma * (self.alpha - miss)
+                    error = abs(truth[step, h, c] - forecast[step, h, c])
+                    if np.isfinite(error):  # a missing value says nothing about coverage
+                        level[h, c] += self.gamma * (self.alpha - float(error > width))
         return half

@@ -333,3 +333,18 @@ def test_gaussian_baseline_ignores_unobserved_targets():
     observed = truth[np.isfinite(truth)]
     assert model.bias[0, 0] == pytest.approx(observed.mean())
     assert np.isfinite(model.width).all()
+
+
+def test_aci_does_not_learn_from_unobserved_values():
+    cal_f, cal_t = _world(200, seed=1)
+    test_f, test_t = _world(60, seed=2)
+    model = ConformalForecastIntervals(alpha=0.2, mode="aci", gamma=0.05).calibrate(cal_f, cal_t)
+    lower, upper = ConformalForecastIntervals(alpha=0.2, mode="step").calibrate(cal_f, cal_t).intervals(test_f)
+    start = (upper - lower) / 2
+    nothing = np.full(test_t.shape, np.nan)
+    for forecast, truth in ((test_f, nothing), (nothing, test_t)):
+        np.testing.assert_allclose(model._aci(forecast, truth), start)
+    # with every other window missing, the observed windows get the widths they would get on their own
+    gaps = test_t.copy()
+    gaps[::2] = np.nan
+    np.testing.assert_allclose(model._aci(test_f, gaps)[1::2], model._aci(test_f[1::2], test_t[1::2]))
