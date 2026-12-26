@@ -6,7 +6,9 @@ from pathlib import Path
 from pyhealth.benchmarks import Evaluation, Result
 from pyhealth.benchmarks.cpbench.shared.subgroups import run_with_subgroups
 from pyhealth.benchmarks.cpbench.shared.worst_slab import run_with_worst_slab
+from pyhealth.calib.outlier import ConformalOutlierDetector
 from pyhealth.calib.predictionset import (
+    KMMCP,
     LABEL,
     RC3P,
     RLCP,
@@ -14,13 +16,18 @@ from pyhealth.calib.predictionset import (
     BaseConformal,
     CalibratedMassSet,
     ClusterLabel,
+    CoDrug,
     ConditionalCalibration,
+    ConformalRiskControl,
     CovariateLabel,
     FavMac,
+    FixedThreshold,
     FixedTopK,
     FullSet,
     GroupConditionalConformal,
     LabelShift,
+    LearnThenTest,
+    LearnThenTestDDI,
     NeighborhoodLabel,
     OrdinalAPS,
     PACConformal,
@@ -29,14 +36,19 @@ from pyhealth.calib.predictionset import (
 )
 
 from . import (
+    anomaly,
     cluster_label,
+    codrug,
     covariate_label,
     favmac,
     fixed_calibration,
     group_conditional,
+    kmm_cp,
+    multilabel,
 )
 
 ADAPTERS = {
+    ConformalOutlierDetector: anomaly,
     BaseConformal: fixed_calibration,
     SelectiveLTT: fixed_calibration,
     PACConformal: fixed_calibration,
@@ -53,8 +65,14 @@ ADAPTERS = {
     OrdinalAPS: fixed_calibration,
     TrivialRandomized: fixed_calibration,
     FavMac: favmac,
+    ConformalRiskControl: multilabel,
+    FixedThreshold: multilabel,
+    LearnThenTest: multilabel,
+    LearnThenTestDDI: multilabel,
     ClusterLabel: cluster_label,
     CovariateLabel: covariate_label,
+    CoDrug: codrug,
+    KMMCP: kmm_cp,
     GroupConditionalConformal: group_conditional,
 }
 
