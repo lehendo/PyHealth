@@ -25,6 +25,7 @@ Run this example from the repository root:
     :maxdepth: 2
 
     Dataset Registry <pyhealth.benchmarks.cpbench.registry>
+    Protocol and Suites <pyhealth.benchmarks.cpbench.protocol>
 
 .. code-block:: python
 
