@@ -32,6 +32,7 @@ __all__ = [
     "ConformalizedQuantileRegressor",
     "MCDropoutInterval",
     "EnbPI",
+    "DRCOSARC",
     "GaussianResidualInterval",
     "JackknifePlusAfterBootstrap",
     "ConformalizedSurvivalDistribution",
@@ -305,6 +306,7 @@ from .forecast import ConformalForecastIntervals  # imports this package
 from .jackknife_plus import CVPlus, JackknifePlusAfterBootstrap  # imports this package
 from .mc_dropout import MCDropoutInterval  # imports this package
 from .survival import ConformalizedSurvivalDistribution  # last: imports this package
+from .drcosarc import DRCOSARC  # imports this package
 from .enbpi import EnbPI, bootstrap_indices  # imports this package
 from .baselines import (  # imports this package
     GaussianResidualInterval,
