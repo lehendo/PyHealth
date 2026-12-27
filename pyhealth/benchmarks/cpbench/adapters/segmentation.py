@@ -74,6 +74,11 @@ def run(evaluation: Evaluation, cache_dir: Path | None) -> Result:
     Split sizes are recorded, so reports judge coverage, only when the method's
     ``loss`` is ``"miscoverage"``.
 
+    A method with a ``coverage`` attribute (conformal mask dilation) promises each
+    image that share of its foreground. ``images_below_coverage`` is then added,
+    the share of images that got less, and reports judge it in place of
+    ``miscoverage_overall_ps``.
+
     Examples:
         >>> result = run(evaluation, cache_dir=None)  # doctest: +SKIP
     """
@@ -121,8 +126,19 @@ def run(evaluation: Evaluation, cache_dir: Path | None) -> Result:
         zip(("positives", "predicted", "found", "valid"), np.asarray(counts).T)
     )
     metrics = mask_metrics(**predictions, names=names)
-    metadata = {"threshold": float(predictor.t)}
-    if predictor.loss == "miscoverage":
+    coverage = getattr(predictor, "coverage", None)
+    if coverage is None:
+        metadata = {"threshold": float(predictor.t)}
+        if getattr(predictor, "certified", None) is not None:
+            metadata["certified"] = predictor.certified
+        judged = getattr(predictor, "loss", None) == "miscoverage"
+    else:
+        # the same rounding as the score, so a share equal to coverage counts as covered
+        needed = np.ceil(coverage * predictions["positives"] * (1.0 - 1e-12))
+        metrics["images_below_coverage"] = float(np.mean(predictions["found"] < needed))
+        metadata = {"margin": predictor.margin, "coverage_metric": "images_below_coverage"}
+        judged = True
+    if judged:
         metadata["n_calibration"] = len(splits["calibration"])
         metadata["n_test"] = len(counts)
     result = Result("success", metrics, metadata)

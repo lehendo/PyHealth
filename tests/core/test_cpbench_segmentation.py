@@ -13,7 +13,11 @@ from pyhealth.benchmarks.cpbench import CPBench
 from pyhealth.benchmarks.cpbench.adapters.segmentation import SEGMENTATION_METRICS, mask_metrics
 from pyhealth.benchmarks.cpbench.benchmark import _seeded
 from pyhealth.benchmarks.cpbench.shared import evaluation_preparation as preparation
-from pyhealth.calib.predictionset import ConformalRiskControl
+from pyhealth.calib.predictionset import (
+    ConformalMaskDilation,
+    ConformalRiskControl,
+    LearnThenTest,
+)
 from pyhealth.datasets import PatientSplit, SampleBuilder, create_sample_dataset
 from pyhealth.models import BaseModel
 from pyhealth.tasks import BaseTask
@@ -157,6 +161,41 @@ class TestSegmentationAdapter(unittest.TestCase):
                 result = run(item)
                 self.assertEqual(result.status, "failed")
                 self.assertIn(message, str(result.metadata))
+
+    def test_mask_dilation(self):
+        item = evaluation()
+        params = dict(item.params)
+        params["method"] = {"class": ConformalMaskDilation, "params": {"alpha": 0.2, "coverage": 0.9},
+                            "options": {"segmentation": True, "calibration_kwargs": {}}}
+        result = run(Evaluation(params))
+        self.assertEqual(result.status, "success", result.metadata)
+        self.assertEqual(result.metadata["coverage_metric"], "images_below_coverage")
+        self.assertEqual((result.metadata["n_calibration"], result.metadata["n_test"]), (24, 24))
+        with _seeded(1):
+            _, splits, model = preparation.prepare_evaluation(item, required=("calibration", "test"))
+            method = ConformalMaskDilation(model, alpha=0.2, coverage=0.9)
+            method.calibrate(splits["calibration"])
+            below = []
+            for i in range(len(splits["test"])):
+                sample = splits["test"][i]
+                truth = sample["mask"].numpy() == 1
+                mask = method(image=sample["image"][None])["y_predset"][0].numpy()
+                below.append((mask & truth).sum() < np.ceil(0.9 * truth.sum() - 1e-9))
+        self.assertAlmostEqual(result.metrics["images_below_coverage"], np.mean(below))
+        self.assertEqual(result.metadata["margin"], method.margin)
+
+    def test_learn_then_test(self):
+        for risk, name in (("fnr", "false_negative_rate"), ("fdr", "false_discovery_rate")):
+            with self.subTest(risk=risk):
+                params = dict(evaluation().params)
+                params["method"] = {"class": LearnThenTest, "params": {"alpha": 0.4, "delta": 0.2, "risk": risk},
+                                    "options": {"segmentation": True, "calibration_kwargs": {}}}
+                result = run(Evaluation(params))
+                self.assertEqual(result.status, "success", result.metadata)
+                self.assertIn("certified", result.metadata)
+                self.assertNotIn("n_calibration", result.metadata)
+                if result.metadata["certified"]:
+                    self.assertLess(result.metrics[name], 0.5)
 
 
 if __name__ == "__main__":

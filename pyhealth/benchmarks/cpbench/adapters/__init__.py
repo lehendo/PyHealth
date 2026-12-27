@@ -24,6 +24,8 @@ from pyhealth.calib.predictioninterval import (
 )
 from pyhealth.calib.outlier import ConformalOutlierDetector
 from pyhealth.calib.predictionset import (
+    ConformalMaskDilation,
+    DeepEnsemble,
     MCDropout,
     LABEL,
     RC3P,
@@ -73,7 +75,9 @@ from . import (
     generation,
     group_conditional,
     jackknife,
+    deep_ensemble,
     mc_dropout,
+    segmentation,
     multilabel,
     online,
     regression,
@@ -120,6 +124,8 @@ ADAPTERS = {
     EnbPI: enbpi,
     CVPlus: jackknife,
     MCDropout: mc_dropout,
+    DeepEnsemble: deep_ensemble,
+    ConformalMaskDilation: segmentation,
     MCDropoutInterval: mc_dropout,
     JackknifePlusAfterBootstrap: jackknife,
     ConformalLanguageModeling: generation,

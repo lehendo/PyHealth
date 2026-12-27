@@ -7,6 +7,7 @@ from pyhealth.calib.predictionset.cluster import ClusterLabel, NeighborhoodLabel
 from pyhealth.calib.predictionset.covariate import CoDrug, CovariateLabel, KMMCP
 from pyhealth.calib.predictionset.crc import ConformalRiskControl
 from pyhealth.calib.predictionset.ddi_risk import LearnThenTestDDI
+from pyhealth.calib.predictionset.deep_ensemble import DeepEnsemble
 from pyhealth.calib.predictionset.favmac import FavMac
 from pyhealth.calib.predictionset.group_conditional import GroupConditionalConformal
 from pyhealth.calib.predictionset.label import LABEL
@@ -23,6 +24,7 @@ from pyhealth.calib.predictionset.sanity import (
 from pyhealth.calib.predictionset.scrib import SCRIB
 
 __all__ = [
+    "DeepEnsemble",
     "MCDropout",
     "CalibratedMassSet",
     "AdaptiveConformalInference",
@@ -55,3 +57,5 @@ from .sequential_intervals import NexCP as NexCP, SPCI as SPCI
 from .selective import SelectiveLTT as SelectiveLTT  # noqa: E402
 from .competing_risks import CauseSetConformal  # noqa: E402
 from .mc_dropout import MCDropout as MCDropout  # noqa: E402
+from .mask_dilation import ConformalMaskDilation as ConformalMaskDilation  # noqa: E402
+__all__.append("ConformalMaskDilation")
