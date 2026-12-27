@@ -391,25 +391,72 @@ message may contain patient data and is not.
 Command line
 ------------
 
+A run can be named entirely by flags, with no suite file: the dataset, the task, one
+or more models and one or more CP methods, plus where the data is.
+
+.. code-block:: console
+
+    python -m pyhealth.benchmarks.cpbench run \
+        --dataset mimic3 --data /path/to/mimic3 --task MortalityPredictionMIMIC3 \
+        --model RNN Transformer --method LABEL ClusterLabel \
+        --alpha 0.05 0.1 --seed 0 1 2 --cache cache/ --out runs/
+
+Several models, methods, alphas and seeds run every combination. ``run`` trains each
+model once, calibrates each method, writes one record per run to ``--out`` and prints
+a table of the results. ``--dataset`` is a registered name or a ``pyhealth.datasets``
+class (whose other constructor arguments go in ``--dataset-arg``), and ``--task`` and
+``--model`` are names of ``pyhealth.tasks`` and ``pyhealth.models`` classes, so a new
+dataset, task or model in PyHealth can be named without any change to CPBench.
+
 .. code-block:: console
 
     python -m pyhealth.benchmarks.cpbench list-datasets
+    python -m pyhealth.benchmarks.cpbench list-methods
+
+``list-methods`` shows the CP methods, the kinds of task each applies to and what each
+needs. A method is available once it has an adapter in CPBench.
+
+**Common settings** have their own flags: ``--alpha``, ``--seed``, ``--ratios``,
+``--splitter``, ``--redraws``, ``--calibration-fraction``, ``--calibrate-on``,
+``--calibration-patients``, ``--metrics``, ``--epochs``, ``--batch-size`` and
+``--device``. **Options of particular methods** too: ``--risk`` (SCRIB),
+``--target-label-dist`` (LabelShift), ``--weights`` (CovariateLabel), ``--group-key``
+(GroupConditionalConformal), ``--per-class-alpha`` (LABEL), ``--ensemble-size`` and
+``--folds``. Anything else is a repeatable ``KEY=VALUE`` with the value read as YAML:
+``--task-arg``, ``--dataset-arg``, ``--model-arg``, ``--method-arg``,
+``--method-option``, ``--tune``, ``--train-arg``, ``--split-arg`` and ``--attribute``.
+Prefix the key with a name to apply it to one model or method
+(``--model-arg RNN.hidden_dim=64``). ``run --help`` describes each.
+
+**Combinations that cannot work are errors, not silent no-ops.** A method that does
+not apply to the task's kind, a flag for a method that was not chosen, a missing
+required option, an unknown name or an argument a class does not take each stop the
+command with a message saying what to change. Before training, ``run`` also loads the
+data, builds the model and passes one batch through it (``--no-preflight`` skips this).
+
+``--save-suite runs.yaml`` writes what the flags describe as a suite file, and
+``--suite`` runs a suite file (a path or the name of a packaged suite) in place of the
+flags.
+
+.. code-block:: console
+
     python -m pyhealth.benchmarks.cpbench check  --suite smoke --roots roots.yaml
     python -m pyhealth.benchmarks.cpbench compat --suite suite.yaml --out compat/ --cache cache/
     python -m pyhealth.benchmarks.cpbench run    --suite suite.yaml --out runs/ --cache cache/ --shard 0/8
     python -m pyhealth.benchmarks.cpbench report --suite suite.yaml --out runs/ --also other_runs/ --strict
 
-``--suite`` is a path or the name of a packaged suite. Data roots come from ``--roots``
-(a YAML mapping dataset names to paths) or the ``CPBENCH_ROOT_<NAME>`` and
-``CPBENCH_DATA_ROOTS`` variables, and the cache from ``--cache`` or ``CPBENCH_CACHE_DIR``.
-``run`` refuses to start without a cache directory, because every run would otherwise
-rebuild its dataset and model, which takes hours on large datasets.
+With a suite file, data roots come from ``--roots`` (a YAML mapping dataset names to
+paths) or the ``CPBENCH_ROOT_<NAME>`` and ``CPBENCH_DATA_ROOTS`` variables. The cache
+comes from ``--cache`` or ``CPBENCH_CACHE_DIR``. ``run`` refuses to start without a
+cache directory, because every run would otherwise rebuild its dataset and model,
+which takes hours on large datasets.
 
-``check`` shows whether each dataset root resolves and how many runs the suite expands
-to. ``run`` exits with status 1 if any run failed, and ``report`` with status 2 under
-``--strict`` if any cell is incomplete or ran on mixed hardware. To spread a campaign
-over GPUs or servers, start one ``run`` per shard, each with its own
-``CUDA_VISIBLE_DEVICES``, and ``report`` over the directories they wrote.
+``check`` shows whether each dataset root resolves and how many runs are asked for.
+``run`` exits with status 1 if any run failed (``--show-errors`` prints why; the
+messages may quote the data), and ``report`` with status 2 under ``--strict`` if any
+cell is incomplete or ran on mixed hardware. To spread a campaign over GPUs or servers,
+start one ``run`` per shard, each with its own ``CUDA_VISIBLE_DEVICES``, and
+``report`` over the directories they wrote.
 
 Validation
 ----------
