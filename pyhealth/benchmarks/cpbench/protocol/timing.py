@@ -6,6 +6,8 @@ import time
 
 import torch
 
+from pyhealth.calib.base_classes import SetPredictor
+
 from ..shared.reuse import account
 
 TIMING_KEYS = ("calibration_seconds", "prediction_seconds")
@@ -58,6 +60,10 @@ def method_timing(method_class):
 
     originals = {}
     for name, key in _PHASES:
+        # SetPredictor refuses binary models when a subclass replaces forward(), so
+        # for a predictor that inherits it, time the _predict() it calls instead.
+        if name == "forward" and getattr(method_class, "forward", None) is SetPredictor.forward:
+            name = "_predict"
         function = getattr(method_class, name, None)
         if function is not None:
             originals[name] = method_class.__dict__.get(name)
