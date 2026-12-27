@@ -92,7 +92,8 @@ def _coverage_check(alpha, seeds, results) -> dict[str, Any]:
     """Compare observed coverage with the split conformal reference.
 
     Applies when the cell has a target ``alpha``, reports ``miscoverage_overall_ps``
-    and its runs recorded their split sizes. ``coverage`` averages each seed first.
+    (or the metric its metadata names as ``coverage_metric``) and its runs recorded
+    their split sizes. ``coverage`` averages each seed first.
     ``reference_sd`` is the spread one run's coverage should have under
     exchangeability. Re-draws of one seed share a pool, so only seeds count as
     independent: ``coverage_tolerance`` is ``2 * reference_sd / sqrt(seeds)`` and
@@ -102,7 +103,7 @@ def _coverage_check(alpha, seeds, results) -> dict[str, Any]:
     spreads, expected = [], []
     for seed, result in zip(seeds, results):
         metadata = dict(result.metadata or {})
-        value = result.metrics.get("miscoverage_overall_ps")
+        value = result.metrics.get(metadata.get("coverage_metric", "miscoverage_overall_ps"))
         if alpha is None or value is None or "n_calibration" not in metadata:
             return {}
         mean, sd = coverage_reference(metadata["n_calibration"], metadata["n_test"], alpha)

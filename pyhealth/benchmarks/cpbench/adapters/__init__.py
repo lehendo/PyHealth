@@ -25,6 +25,8 @@ from pyhealth.calib.predictioninterval import (
 )
 from pyhealth.calib.predictionset import (
     KMMCP,
+    ConformalMaskDilation,
+    DeepEnsemble,
     LABEL,
     RC3P,
     RLCP,
@@ -73,7 +75,9 @@ from . import (
     group_conditional,
     jackknife,
     kmm_cp,
+    deep_ensemble,
     mc_dropout,
+    segmentation,
     multilabel,
     online,
     regression,
@@ -120,6 +124,8 @@ ADAPTERS = {
     EnbPI: enbpi,
     CVPlus: jackknife,
     MCDropout: mc_dropout,
+    DeepEnsemble: deep_ensemble,
+    ConformalMaskDilation: segmentation,
     MCDropoutInterval: mc_dropout,
     JackknifePlusAfterBootstrap: jackknife,
     ConformalLanguageModeling: generation,

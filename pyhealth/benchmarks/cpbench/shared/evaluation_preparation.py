@@ -164,7 +164,7 @@ def prediction_cache_path(params, cache_dir):
 
 def _model_cache_key(params):
     protocol = params["protocol"]
-    member = {name: protocol[name] for name in ("bootstrap", "cv") if name in protocol}
+    member = {name: protocol[name] for name in ("bootstrap", "cv", "member") if name in protocol}
 
     return Evaluation(
         {
@@ -391,12 +391,30 @@ def _same_vocabularies(samples, processors):
     )
 
 
+def _training_seed(protocol):
+    """The seed of a model's initialisation and shuffling; a deep ensemble member has its own.
+
+    Examples:
+        >>> _training_seed({"seed": 42}), _training_seed({"seed": 42, "member": {"index": 2}})
+        (42, 42702)
+    """
+    seed = protocol.get("seed", 0)
+    member = protocol.get("member")
+    return seed * 1000 + 700 + member["index"] if member else seed
+
+
 def _training_splits(splits, protocol):
     """The splits a model trains on: an ensemble member gets its bootstrap sample.
+
+    A deep ensemble member (``protocol["member"]``, ``{"index"}``) trains on the whole
+    training split; only its random state differs.
 
     ``protocol["bootstrap"]`` is ``{"index", "n_models", "block_size"}``. The member is
     also seeded by its index, so it does not depend on which members were cached.
     """
+    if protocol.get("member"):
+        torch.manual_seed(_training_seed(protocol))
+        return splits
     fold = protocol.get("cv")
     if fold:
         seed = protocol.get("seed", 0)
@@ -802,7 +820,7 @@ def prepare_model(model_spec, splits, protocol, *, checkpoint=None):
             splits.get("validation"),
             model_spec["training"],
             batch_size=protocol.get("batch_size", 32),
-            seed=protocol.get("seed", 0),
+            seed=_training_seed(protocol),
             device=device,
         )
 
